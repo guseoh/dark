@@ -1,8 +1,13 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><title>Dark</title><link rel="stylesheet" href="popup.css">
-<body><h1>Dark</h1><p id="host"></p><p id="status" role="status" aria-live="polite">확인 중…</p>
-<button id="allow">이 사이트에서 사용</button><fieldset id="modes" disabled><legend>사이트별 모드</legend>
-<label><input type="radio" name="mode" value="auto">자동</label>
-<label><input type="radio" name="mode" value="preserve">원본 유지</label>
-<label><input type="radio" name="mode" value="force">강제 다크</label></fieldset>
-<button id="check" disabled>다시 검사</button><p class="note">선택한 사이트에서만 실행합니다. 설정은 이 브라우저에 저장됩니다.</p>
-<script src="popup.js"></script></body></html>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dark</title><link rel="stylesheet" href="popup.css"></head>
+<body><main class="popup-inner">
+<header class="header"><img id="brand-icon" src="icons/face-native-32.png" width="32" height="32" alt=""><h1>DARK</h1><button id="settings" class="settings-link">설정 ↗</button></header>
+<p id="host" class="hostname"></p><p class="scope">아래 사이트 모드는 이 사이트에만 저장됩니다</p>
+<div class="power"><div><strong>확장 사용</strong><small>전체 사이트 · 이번 실행 동안</small></div><div class="power-buttons" role="group" aria-label="이번 실행 전체 확장 사용"><button data-power="on" aria-pressed="true">ON</button><button data-power="off" aria-pressed="false">OFF</button></div></div>
+<section class="status" aria-live="polite" aria-label="현재 페이지 상태"><div class="status-top"><img id="state-face" src="icons/face-native-48.png" width="44" height="44" alt=""><div><p id="state-token" class="state-token">확인 중</p><h2 id="status">페이지 테마 확인 중</h2></div></div><p id="reason" class="reason"></p><p id="warning" class="warning" hidden></p></section>
+<fieldset id="modes" disabled><legend>사이트 모드</legend><div class="modes"><button data-mode="auto" aria-pressed="true">자동</button><button data-mode="preserve" aria-pressed="false">원본 유지</button><button data-mode="force" aria-pressed="false">강제 다크</button></div></fieldset>
+<fieldset id="profiles" disabled><legend>변환 프리셋</legend><div class="profiles"><button data-profile="standard" aria-pressed="true">표준</button><button data-profile="soft" aria-pressed="false">부드럽게</button></div></fieldset><p id="profile-note" class="profile-note"></p>
+<div class="actions"><button id="primary" class="primary" disabled>확인 중</button><button id="secondary" class="secondary" disabled>다시 검사</button></div>
+<details><summary>진단 정보</summary><p id="diagnostics" class="note"></p><p class="note">일시 중지는 브라우저 재시작·확장 새로고침·업데이트·비활성화 시 해제됩니다. ‘다시 검사’는 페이지를 새로고침하지 않습니다.</p></details>
+<p class="footer">로컬 처리 · 선택한 사이트에서만 실행</p><p id="toast" class="toast" role="status"></p>
+</main><script src="popup.js"></script></body></html>
