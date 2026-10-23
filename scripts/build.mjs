@@ -9,3 +9,4 @@ for (const file of ['manifest.json','popup.html','popup.css','THIRD_PARTY_NOTICE
 await copyFile('node_modules/darkreader/LICENSE','dist/licenses/darkreader-MIT.txt');
 const pkg=JSON.parse(await readFile('node_modules/darkreader/package.json','utf8'));
 await writeFile('dist/engine-version.json',JSON.stringify({darkreader:pkg.version}));
+await build({entryPoints:['src/control.ts'],bundle:true,outfile:'dist/control.mjs',format:'esm',platform:'node'});
