@@ -33,15 +33,26 @@ Node.js 22 이상과 npm을 사용합니다. 작업 브랜치는 dev입니다.
 
 브라우저 테스트는 임시 확장 사본에 fixture origin 권한을 추가합니다. 배포 manifest에는 상시 사이트 권한이 없으며 사용자가 사이트별로 허용합니다. 결과와 미검증 항목은 docs/implementation-status.md 및 결과 JSON에 기록합니다.
 
-## 배포와 라이선스
+## 배포
 
 개인용 배포는 dist 로컬 로드 방식입니다. 스토어 게시나 서명된 자동 업데이트는 포함하지 않습니다. 실행 중 CDN의 JavaScript를 받아 실행하지 않습니다. npm 패키지 버전과 lock 파일을 고정합니다.
 
-실제 npm darkreader 4.9.133에 동봉된 MIT 원문을 licenses/darkreader-MIT.txt에 보존하고, 빌드 시 dist/licenses에도 복사합니다. THIRD_PARTY_NOTICES.md에 출처·버전·저작권을 기록합니다. 배포 ZIP에서도 이 고지를 유지해야 합니다. Dark Reader 브랜드의 공식 배포물로 표시하지 않습니다.
+## 라이선스
+
+이 프로젝트는 색상 변환 엔진으로 [Dark Reader](https://github.com/darkreader/darkreader) **4.9.133**을 사용합니다.
+
+- 라이선스: **MIT License**
+- 저작권: **Copyright (c) 2026 Dark Reader Ltd.**
+- 라이선스 원문: [licenses/darkreader-MIT.txt](licenses/darkreader-MIT.txt)
+- 제3자 소프트웨어 고지: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+
+Dark Reader의 저작권 고지와 MIT 라이선스 원문을 보존합니다. 빌드 시 고지 파일과 라이선스 원문을 dist 폴더에도 포함하므로, 해당 폴더를 복사하거나 배포할 때 함께 유지해야 합니다.
+
+위 MIT 고지는 Dark Reader 엔진에 적용됩니다. 직접 작성한 Dark 프로젝트 코드 전체의 라이선스를 MIT로 지정한 것은 아닙니다. Dark는 Dark Reader의 공식 배포물이 아닌 독립 프로젝트입니다.
 
 ## 현재 한계
 
-ChatGPT 실제 대화 화면의 라이트/다크 전환은 자동 테스트 프로필의 접속 확인 화면 때문에 미검증입니다. 현재는 일반적인 루트 테마 속성과 원본 스타일 감지를 사용하며, 검증되지 않은 ChatGPT 전용 선택자를 넣지 않았습니다. 이 검증을 완료할 때까지 초안 PR 상태입니다.
+ChatGPT 실제 대화 화면의 라이트/다크 전환은 자동 테스트 프로필의 접속 확인 화면 때문에 미검증입니다. 현재는 일반적인 루트 테마 속성과 원본 스타일 감지를 사용하며, 검증되지 않은 ChatGPT 전용 선택자를 넣지 않았습니다. 해당 검증은 1차 MVP 이후 후속 확인 항목으로 남깁니다.
 
 일부 단순·혼합 페이지는 표본 부족으로 원본을 유지할 수 있습니다. 이런 경우 강제 다크를 사용하세요. 사진·영상 요소는 이미지 분석에서 제외하되 일반 배경 이미지·그라데이션은 엔진 기본 처리를 사용합니다. 페이지 내부 스타일시트 프록시는 끕니다. 이 때문에 일부 CSS-in-JS 변경과 외부 CSS/이미지는 완벽히 처리되지 않을 수 있으며, 외부 요청 실패 시 팝업에 안내합니다.
 
