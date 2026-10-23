@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Dark Quiet D icon concept">
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#141b25" stroke="#354254" stroke-width="2"/>
+  <path fill="#8be5c7" fill-rule="evenodd" d="M32 26H60C86 26 104 42 104 64S86 102 60 102H32ZM50 43V85H59C75 85 86 77 86 64S75 43 59 43Z"/>
+  <path d="M32 26H48V102H32Z" fill="#f0f4f8"/>
+</svg>

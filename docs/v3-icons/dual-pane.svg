@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Dark Dual Pane icon concept">
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#141b25" stroke="#354254" stroke-width="2"/>
+  <rect x="27" y="30" width="74" height="68" rx="14" fill="none" stroke="#8be5c7" stroke-width="10"/>
+  <path d="M64 32V96" stroke="#f0f4f8" stroke-width="10"/>
+  <path d="M76 49H85M76 64H85M76 79H85" stroke="#8be5c7" stroke-width="6" stroke-linecap="round"/>
+</svg>

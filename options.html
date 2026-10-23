@@ -1,0 +1,5 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dark · 사이트 설정</title><link rel="stylesheet" href="popup.css"></head>
+<body class="options"><main><h1>Dark · 사이트 설정</h1><p class="note">직접 저장한 사이트 설정입니다. 방문 기록을 수집하지 않습니다.</p>
+<section><h2>기본 변환 프리셋</h2><label>사이트별 지정이 없을 때 사용<select id="default-profile"><option value="standard">표준</option><option value="soft">부드럽게</option></select></label><p class="note">원래 다크인 사이트는 자동 모드에서 추가 변환하지 않습니다.</p></section>
+<section><h2>사이트별 선택</h2><label for="search">사이트 검색</label><input id="search" type="search" placeholder="example.com" autocomplete="off"><p id="feedback" role="status" aria-live="polite"></p><div id="sites"></div></section>
+<section><h2>초기화와 권한</h2><p class="note">‘기본값으로’는 사이트 모드를 자동으로 바꾸고 프리셋을 기본값 상속으로 되돌립니다. 사이트 권한은 회수하지 않습니다. 권한 변경은 Chrome 확장 관리의 ‘사이트 액세스’에서 직접 할 수 있습니다.</p><p class="note">전체 일시 중지는 팝업에서 제어합니다. 브라우저 재시작·확장 새로고침·업데이트·비활성화 시 해제됩니다.</p></section></main><script src="options.js"></script></body></html>

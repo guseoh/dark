@@ -1,1 +1,40 @@
-{"manifest_version":3,"name":"Dark — Native Theme Aware","version":"0.2.0","description":"밝은 페이지는 다크 모드로, 이미 어두운 페이지는 원본 그대로.","permissions":["storage","scripting","activeTab"],"optional_host_permissions":["http://*/*","https://*/*"],"background":{"service_worker":"background.js"},"action":{"default_popup":"popup.html"},"content_security_policy":{"extension_pages":"script-src 'self'; object-src 'self'"}}
+{
+  "manifest_version": 3,
+  "name": "Dark — Native Theme Aware",
+  "version": "0.3.0",
+  "description": "밝은 페이지는 다크 모드로, 이미 어두운 페이지는 원본 그대로.",
+  "permissions": [
+    "storage",
+    "scripting",
+    "activeTab"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/face-on-16.png",
+      "24": "icons/face-on-24.png",
+      "32": "icons/face-on-32.png",
+      "48": "icons/face-on-48.png"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "icons": {
+    "16": "icons/face-on-16.png",
+    "32": "icons/face-on-32.png",
+    "48": "icons/face-on-48.png",
+    "128": "icons/face-on-128.png"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
+}

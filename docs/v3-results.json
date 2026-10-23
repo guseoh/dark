@@ -1,0 +1,26 @@
+{
+  "date": "2026-10-23T15:07:18.374Z",
+  "version": "0.3.0",
+  "results": [
+    "light applies, native preserves with structured reasons",
+    "real extension popup document renders blue square controls and ON face",
+    "popup original recovery and auto restore",
+    "soft preset changes actual transformed color and keeps input text",
+    "session pause cleans all permitted tabs and new tabs stay original",
+    "resume restores automatic policy and preserves native dark",
+    "unrelated site/profile writes do not reapply current page",
+    "reset shadows legacy force and returns profile to default inheritance",
+    "atomic mode/profile saves and inheritance do not restore legacy settings",
+    "options search, saved rows, reset and global default work",
+    "settings protocol rejects invalid hosts, modes and profiles",
+    "toolbar title follows native and forced state",
+    "popup shows native preservation with disabled presets",
+    "popup keyboard focus, long hostname and 200 percent equivalent reflow",
+    "browser restart clears session pause but preserves site settings"
+  ],
+  "failures": [],
+  "limitations": [
+    "Real logged-in ChatGPT theme transitions and real permission prompt approval/denial remain manual checks.",
+    "Popup document tested in extension origin with an active fixture tab; native toolbar popup presentation is a separate manual check."
+  ]
+}
