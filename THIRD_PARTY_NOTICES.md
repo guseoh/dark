@@ -1,0 +1,1 @@
+Dark uses darkreader 4.9.133 (https://github.com/darkreader/darkreader), Copyright (c) 2026 Dark Reader Ltd., MIT License. See licenses/darkreader-MIT.txt. The original license is included in every build. Dark is an independent project.
