@@ -1,5 +1,5 @@
 import {chatgptHint} from './adapters/chatgpt';
-import {classify,luminance,type Theme} from './policy';
+import {classify,luminance,type Theme,type ReasonCode} from './policy';
 function rgba(color:string):number[]|null {
  const match=color.match(/^rgba?\(([^)]+)\)$/);
  if(!match) return null;
@@ -45,12 +45,12 @@ export function themeHint():Theme {
  if(value==='light'||root.classList.contains('light')) return 'LIGHT';
  return 'UNKNOWN';
 }
-export function detect():Theme {
- const samples:number[]=[], texts:number[]=[], nearby=new Set<Element>();
+export function diagnose():{theme:Theme,reasonCode:ReasonCode} {
+ const samples:number[]=[], texts:number[]=[], nearby=new Set<Element>();let unsupported=0;
  for(let y=0;y<4;y++) for(let x=0;x<4;x++) {
   const element=document.elementFromPoint(innerWidth*(x+.5)/4,innerHeight*(y+.5)/4);
   if(!element || element.closest('img,video,canvas,svg,.darkreader')) continue;
-  const bg=background(element); if(bg) samples.push(luminance(bg));
+  const bg=background(element); if(bg) samples.push(luminance(bg));else unsupported++;
   let current:Element|null=element;
   for(let depth=0;current&&depth<3;depth++,current=current.parentElement){
    nearby.add(current);
@@ -64,7 +64,7 @@ export function detect():Theme {
   }
  }
  const candidate=classify(samples);
- if(candidate==='UNKNOWN'||candidate==='MIXED') return candidate;
+ if(candidate==='UNKNOWN'||candidate==='MIXED') return {theme:candidate,reasonCode:candidate==='MIXED'?'SIGNAL_CONFLICT':samples.length<8?(unsupported?'UNSUPPORTED_BACKGROUND':'LOW_SAMPLES'):'SIGNAL_CONFLICT'};
  // Bounded traversal: do not scan entire large conversations.
  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_ELEMENT);
  let count=0,node:Node|null=walker.currentNode;const queue=Array.from(nearby);const visited=new Set<Element>();
@@ -83,7 +83,9 @@ export function detect():Theme {
   }
  }
  const agreements=texts.filter(delta=>candidate==='DARK'?delta>.15:delta<-.15).length;
- if(texts.length<2 || agreements<Math.min(3,texts.length)) return 'UNKNOWN';
+ if(texts.length<2 || agreements<Math.min(3,texts.length)) return {theme:'UNKNOWN',reasonCode:texts.length<2?'LOW_SAMPLES':'SIGNAL_CONFLICT'};
  const hint=themeHint();
- return hint!=='UNKNOWN' && hint!==candidate?'UNKNOWN':candidate;
+ return hint!=='UNKNOWN' && hint!==candidate?{theme:'UNKNOWN',reasonCode:'SIGNAL_CONFLICT'}:{theme:candidate,reasonCode:candidate==='DARK'?'NATIVE_DARK':'LIGHT_CONFIRMED'};
 }
+
+export function detect():Theme {return diagnose().theme;}
