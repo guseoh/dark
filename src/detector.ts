@@ -9,8 +9,19 @@ function background(element:Element):number[]|null {
  let remaining=1, rgb=[0,0,0], current:Element|null=element;
  for(let depth=0;current && depth<12;depth++,current=current.parentElement) {
   const css=getComputedStyle(current);
-  if(css.backgroundImage!=='none'||css.filter!=='none'||css.mixBlendMode!=='normal'||Number(css.opacity)<1) return null;
-  const color=rgba(css.backgroundColor); if(!color) return null;
+  if(css.filter!=='none'||css.mixBlendMode!=='normal'||Number(css.opacity)<1) return null;
+  let color=rgba(css.backgroundColor);
+  if(css.backgroundImage!=='none') {
+   // Computed opaque RGB gradients can be measured without interpreting photos.
+   // Be conservative about multiple layers, alpha stops and non-RGB color spaces.
+   const image=css.backgroundImage;
+   if(!/^(linear|radial)-gradient\(/.test(image) || /url\(|\),\s*(?:linear|radial|repeating)-gradient\(/.test(image)) return null;
+   const stops=(image.match(/rgba?\([^)]+\)/g)??[]).map(rgba);
+   if(stops.length<2 || stops.some(stop=>!stop || stop[3]!==1)) return null;
+   color=[0,1,2].map(index=>stops.reduce((sum,stop)=>sum+stop![index],0)/stops.length);
+   color.push(1);
+  }
+  if(!color) return null;
   for(let i=0;i<3;i++) rgb[i]+=color[i]*color[3]*remaining;
   remaining*=1-color[3];
   if(remaining<.001) return rgb;

@@ -9,10 +9,9 @@ setFetchMethod(async url=>{
 });
 export function apply() {
  resourceFailed=false;
- if(!isEnabled()) enable({brightness:100,contrast:100,sepia:0},{ignoreCSSUrl:[],invert:[],css:'',ignoreInlineStyle:[],ignoreImageAnalysis:['*'],disableStyleSheetsProxy:true});
+ if(!isEnabled()) enable({brightness:100,contrast:100,sepia:0},{ignoreCSSUrl:[],invert:[],css:'',ignoreInlineStyle:[],ignoreImageAnalysis:['img','video'],disableStyleSheetsProxy:true});
 }
 export function remove() {if(isEnabled()) disable();}
 export function failed() {return resourceFailed;}
 export function active() {return isEnabled();}
 export function restored() {return !document.querySelector('style.darkreader');}
-

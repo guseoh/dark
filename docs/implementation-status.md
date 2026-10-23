@@ -39,3 +39,14 @@
 - 따라서 PR은 검토 가능한 초안이며 전체 인수 완료/스토어 출시 준비 완료는 아니다.
 
 이후 추가 검증은 위 남은 항목에 한정한다. 반복적인 전체 검증과 무관한 변경을 하지 않는다.
+
+## Task 5 — NewCodes 그라데이션 변환 누락 수정
+
+- 사용자가 보여준 NewCodes 기사에서 body의 밝은 linear-gradient는 유지되고 글자·카드만 어두운 테마로 바뀐 상태를 실제 DOM 및 화면에서 확인했다.
+- 원인: ignoreImageAnalysis의 전체 선택자 *가 배경 이미지뿐 아니라 그라데이션 변환도 건너뛴다. 이를 img/video 요소로 제한했다.
+- 자동 감지에서도 불투명 RGB 그라데이션을 제한적으로 판정한다. URL 이미지·복합 레이어·알파/해석 불가 색 공간은 기존처럼 UNKNOWN으로 둔다.
+- scripts/gradient-check.mjs와 tests/gradient-harness.ts로 동일 RGB 그라데이션 재현 페이지를 제공한다.
+- 타입 검사·빌드·단위 테스트 통과. 브라우저 UI에서 원본 LIGHT 판정, 배경 그라데이션의 RGB(27,30,31)→RGB(26,44,20) 변환, 카드 RGB(24,26,27), 밝은 글자 및 사진 filter:none을 확인했다.
+- 원본 복원 버튼 후 원래 그라데이션·글자·카드 복원 및 darkreader 스타일 0개 확인.
+- 이전 브라우저 검사는 단색 backgroundColor 변화만 확인해 backgroundImage 누락을 잡지 못했다. 이번 회귀 검증은 backgroundImage와 사진·복원을 별도로 확인한다.
+- 현재 열려 있는 NewCodes 탭에는 이미 주입된 이전 코드가 남는다. 로컬 dist 빌드 반영 후 Chrome 확장 관리에서 확장을 새로고침하고 대상 페이지도 새로고침해야 한다.
