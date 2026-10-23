@@ -132,11 +132,13 @@ try{
  });
  await mkdir('work/v3',{recursive:true});
  await ui.setViewportSize({width:360,height:1000});await ui.screenshot({path:'work/v3/popup-native.png',fullPage:true});
- await record('popup keyboard focus, long hostname and 200 percent equivalent reflow',async()=>{
+ await record('popup keyboard focus, long hostname and intrinsic 360px width',async()=>{
   await ui.keyboard.press('Tab');assert.equal(await ui.evaluate(()=>document.activeElement?.tagName),'BUTTON');
   await ui.locator('#host').evaluate(e=>e.textContent='very-long-subdomain-for-layout-check.example.example.example.com');
-  // A 180 CSS-pixel layout provides the reflow width of 360px at 200% zoom.
+  // Popup sizing must not shrink to the initial narrow host viewport.
   await ui.setViewportSize({width:180,height:1500});
+  assert.equal(await ui.locator('body').evaluate(e=>e.getBoundingClientRect().width),360);
+  await ui.setViewportSize({width:360,height:1000});
   assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await ui.screenshot({path:'work/v3/popup-layout.png',fullPage:true});
  });

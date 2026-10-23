@@ -32,13 +32,13 @@
 
 [MV3 결과](browser-results.json) · [추가 인수](acceptance-results.json) · [V3](v3-results.json) · [worker](v3-worker-results.json)
 
-V3 인수는 엔진 색상·입력값·원본 복구·네이티브 다크 보존·사이트 초기화·잘못된 설정 거부·툴바 제목·긴 hostname·키보드·180 CSS px 재배치를 검사했다. 180px는 360px의 200% 확대에 해당하는 재배치 폭이며 실제 Chrome 배율 UI 조작은 아니다.
+V3 인수는 엔진 색상·입력값·원본 복구·네이티브 다크 보존·사이트 초기화·잘못된 설정 거부·툴바 제목·긴 hostname·키보드·좁은 초기 viewport에서도 유지되는 360px 기본 폭을 검사했다. 실제 Chrome 배율 UI 조작은 별도 검증 항목이다.
 
 Worker 테스트는 격리된 Chromium에서 확장의 service_worker target을 실제 종료한 뒤 메시지로 깨워 session 중지를 유지하는지 확인했다.
 
 ## 남은 수동 확인
 
-- 개인 Chrome에 설치한 확장의 갱신, 툴바 네이티브 팝업 표시, 실제 권한 승인·거부·취소·재허용.
+- 실제 권한 승인·거부·취소·재허용. 개인 Chrome의 팝업 폭·표시는 아래 수정 후 사용자 스크린샷으로 확인했다.
 - 로그인된 ChatGPT 라이트↔다크 전환 전체 흐름.
 - 실제 Chrome 툴바 100/125/150/200% 배율에서 최종 PNG 시인성.
 
@@ -51,3 +51,9 @@ C:\Users\guseo\IdeaProjects\dark\dist를 로드 대상으로 사용한다. 갱�
 아이콘 원본·PNG는 assets/icon-source와 assets/icons에 있다. npm run icons는 기존 Playwright Chromium을 사용한다. 일반 빌드는 저장된 PNG를 복사하므로 브라우저 설치 없이 수행할 수 있다. Dark Reader 4.9.133과 MIT 원문·고지는 유지했다.
 
 범위 밖: 예약·동기화·내보내기/가져오기·경로별 예외·임의 CSS·PDF와 모든 iframe 지원.
+
+## 팝업 폭 회귀 수정 — 2026-10-24
+
+초기 팝업 viewport에 종속되던 max-width:100vw를 제거하고 html.popup에 width/min-width 360px를 지정했다. 좁은 viewport용 재배치 규칙도 제거했다. 일반 탭을 좁히는 검사만으로는 툴바 팝업의 자동 크기 문제를 검증할 수 없었다.
+
+기존 V3 시나리오 15개를 통과했고, node tests/popup-size.mjs로 격리된 Chromium의 chrome.action.openPopup을 실제 호출해 root/body 360px와 viewport 375px(스크롤바 여백 포함)을 확인했다. 가로 넘침은 없었다. [실측 결과](popup-size-results.json)를 포함한다. 사용자가 개인 Chrome에서 해결된 최종 스크린샷을 제공해 실제 표시도 확인했다.

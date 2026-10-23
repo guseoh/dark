@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-23T15:07:18.374Z",
+  "date": "2026-10-23T15:27:08.763Z",
   "version": "0.3.0",
   "results": [
     "light applies, native preserves with structured reasons",
@@ -15,7 +15,7 @@
     "settings protocol rejects invalid hosts, modes and profiles",
     "toolbar title follows native and forced state",
     "popup shows native preservation with disabled presets",
-    "popup keyboard focus, long hostname and 200 percent equivalent reflow",
+    "popup keyboard focus, long hostname and intrinsic 360px width",
     "browser restart clears session pause but preserves site settings"
   ],
   "failures": [],

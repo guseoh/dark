@@ -1,0 +1,10 @@
+{
+  "kind": "Native chrome.action.openPopup in isolated Chromium",
+  "metrics": {
+    "viewport": 375,
+    "body": 360,
+    "root": 360,
+    "height": 510,
+    "scrollWidth": 375
+  }
+}
