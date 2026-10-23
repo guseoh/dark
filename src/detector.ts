@@ -1,3 +1,4 @@
+import {chatgptHint} from './adapters/chatgpt';
 import {classify,luminance,type Theme} from './policy';
 function rgba(color:string):number[]|null {
  const match=color.match(/^rgba?\(([^)]+)\)$/);
@@ -38,25 +39,28 @@ function background(element:Element):number[]|null {
 }
 export function themeHint():Theme {
  const root=document.documentElement;
- const value=root.getAttribute('data-theme')??root.getAttribute('data-color-mode');
+ const verified=chatgptHint(location.hostname,root);if(verified!=='UNKNOWN')return verified;
+ const value=root.getAttribute('data-theme')??root.getAttribute('data-color-mode')??root.getAttribute('data-color-scheme');
  if(value==='dark'||root.classList.contains('dark')) return 'DARK';
  if(value==='light'||root.classList.contains('light')) return 'LIGHT';
  return 'UNKNOWN';
 }
 export function detect():Theme {
- const samples:number[]=[], texts:number[]=[];
+ const samples:number[]=[], texts:number[]=[], nearby=new Set<Element>();
  for(let y=0;y<4;y++) for(let x=0;x<4;x++) {
   const element=document.elementFromPoint(innerWidth*(x+.5)/4,innerHeight*(y+.5)/4);
   if(!element || element.closest('img,video,canvas,svg,.darkreader')) continue;
   const bg=background(element); if(bg) samples.push(luminance(bg));
+  let current:Element|null=element;for(let depth=0;current&&depth<3;depth++,current=current.parentElement){nearby.add(current);for(const child of Array.from(current.children).slice(0,8))nearby.add(child);}
  }
  const candidate=classify(samples);
  if(candidate==='UNKNOWN'||candidate==='MIXED') return candidate;
  // Bounded traversal: do not scan entire large conversations.
  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_ELEMENT);
- let count=0,node:Node|null=walker.currentNode;
+ let count=0,node:Node|null=walker.currentNode;const queue=Array.from(nearby);const visited=new Set<Element>();
  while(node && count++<500 && texts.length<6) {
-  const element=node as Element;
+  const element=queue.shift()??node as Element;
+  if(visited.has(element)){node=walker.nextNode();continue;}visited.add(element);
   if(!element.closest('script,style,.darkreader') && Array.from(element.childNodes).some(n=>n.nodeType===3 && n.textContent?.trim())) {
    const box=element.getBoundingClientRect();
    if(box.width && box.height && box.bottom>0 && box.top<innerHeight && box.right>0 && box.left<innerWidth) {
@@ -67,7 +71,7 @@ export function detect():Theme {
   node=walker.nextNode();
  }
  const agreements=texts.filter(delta=>candidate==='DARK'?delta>.15:delta<-.15).length;
- if(agreements<3) return 'UNKNOWN';
+ if(texts.length<2 || agreements<Math.min(3,texts.length)) return 'UNKNOWN';
  const hint=themeHint();
  return hint!=='UNKNOWN' && hint!==candidate?'UNKNOWN':candidate;
 }
