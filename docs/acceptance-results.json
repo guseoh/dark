@@ -1,0 +1,20 @@
+{
+  "date": "2026-10-23T11:35:42.049Z",
+  "browser": "156.0.8078.4",
+  "releaseVersion": "0.2.0",
+  "results": [
+    "registered script automatically injects without manual executeScript",
+    "input and code actual contrast",
+    "short page with two text elements auto applies",
+    "long document visible viewport after scroll",
+    "mixed page preserved",
+    "rapid mode changes converge to final preserve",
+    "browser restart keeps saved mode and dynamic registration"
+  ],
+  "failures": [],
+  "limitations": [
+    "fixture host permission granted in test manifest; native permission approval UI not tested",
+    "ChatGPT real Chrome theme transition not tested",
+    "native action popup did not expose a page target in headless test; not verified"
+  ]
+}

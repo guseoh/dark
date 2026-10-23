@@ -51,16 +51,29 @@ export function detect():Theme {
   const element=document.elementFromPoint(innerWidth*(x+.5)/4,innerHeight*(y+.5)/4);
   if(!element || element.closest('img,video,canvas,svg,.darkreader')) continue;
   const bg=background(element); if(bg) samples.push(luminance(bg));
-  let current:Element|null=element;for(let depth=0;current&&depth<3;depth++,current=current.parentElement){nearby.add(current);for(const child of Array.from(current.children).slice(0,8))nearby.add(child);}
+  let current:Element|null=element;
+  for(let depth=0;current&&depth<3;depth++,current=current.parentElement){
+   nearby.add(current);
+   // Anchor at the hit-tested element, not the start of a long parent's children.
+   let before=current.previousElementSibling,after=current.nextElementSibling;
+   for(let offset=0;offset<4;offset++){
+    if(before){nearby.add(before);before=before.previousElementSibling;}
+    if(after){nearby.add(after);after=after.nextElementSibling;}
+   }
+   for(const child of Array.from(current.children).slice(0,8))nearby.add(child);
+  }
  }
  const candidate=classify(samples);
  if(candidate==='UNKNOWN'||candidate==='MIXED') return candidate;
  // Bounded traversal: do not scan entire large conversations.
  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_ELEMENT);
  let count=0,node:Node|null=walker.currentNode;const queue=Array.from(nearby);const visited=new Set<Element>();
- while(node && count++<500 && texts.length<6) {
-  const element=queue.shift()??node as Element;
-  if(visited.has(element)){node=walker.nextNode();continue;}visited.add(element);
+ while((queue.length || node) && count++<500 && texts.length<6) {
+  const fromQueue=queue.length>0;
+  const element=fromQueue?queue.shift()!:node as Element;
+  if(!fromQueue)node=walker.nextNode();
+  if(visited.has(element))continue;
+  visited.add(element);
   if(!element.closest('script,style,.darkreader') && Array.from(element.childNodes).some(n=>n.nodeType===3 && n.textContent?.trim())) {
    const box=element.getBoundingClientRect();
    if(box.width && box.height && box.bottom>0 && box.top<innerHeight && box.right>0 && box.left<innerWidth) {
@@ -68,7 +81,6 @@ export function detect():Theme {
     if(bg && fg && fg[3]===1) texts.push(luminance(fg)-luminance(bg));
    }
   }
-  node=walker.nextNode();
  }
  const agreements=texts.filter(delta=>candidate==='DARK'?delta>.15:delta<-.15).length;
  if(texts.length<2 || agreements<Math.min(3,texts.length)) return 'UNKNOWN';

@@ -35,6 +35,7 @@ Node.js 22 이상과 npm을 사용합니다. 작업 브랜치는 dev입니다.
 - npm test: 정책·경계값·잘못된 설정 단위 테스트
 - npx playwright install chromium: 최초 테스트 브라우저 준비
 - npm run test:browser: 실제 MV3 번들 기반 격리 브라우저 검증
+- node tests/acceptance.mjs: 자동 주입·가독성·긴/짧은 문서·모드 변경·재시작 인수 검사
 - node tests/public-sites.mjs: 외부 사이트 접근 기반 별도 검사
 
 브라우저 테스트는 임시 확장 사본에 fixture origin 권한을 추가합니다. 배포 manifest에는 상시 사이트 권한이 없으며 사용자가 사이트별로 허용합니다. 결과와 미검증 항목은 docs/implementation-status.md 및 결과 JSON에 기록합니다.
