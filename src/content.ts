@@ -66,7 +66,7 @@ async function start() {
   if(message?.type==='dark:status') {
    respond({...state,reason:engine?.failed()?'일부 외부 리소스를 처리하지 못했습니다. 원본 유지로 복구할 수 있습니다.':state.reason});
   } else if(message?.type==='dark:check'){reset();respond({ok:true});}
-  else if(message?.type==='dark:resume'){stopped=false;observer.observe(document.documentElement,{attributes:true,attributeFilter:['class','data-theme','data-color-mode'],childList:true,subtree:true});void readSettings();respond({ok:true});}
+  else if(message?.type==='dark:resume'){if(!stopped){respond({ok:true});return;}stopped=false;observer.observe(document.documentElement,{attributes:true,attributeFilter:['class','data-theme','data-color-mode'],childList:true,subtree:true});void readSettings();respond({ok:true});}
   else if(message?.type==='dark:stop'){
    if(!(message.origins as string[]).some(origin=>{try{return new URL(origin).hostname===location.hostname;}catch{return false;}})){respond({ok:true});return;}
    stopped=true;generation++;pending=false;clearTimeout(timer);observer.disconnect();engine?.remove();
@@ -87,4 +87,3 @@ async function start() {
  if(!document.body)await new Promise<void>(resolve=>document.addEventListener('DOMContentLoaded',()=>resolve(),{once:true}));
  await readSettings();
 }
-

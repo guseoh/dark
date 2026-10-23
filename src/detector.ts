@@ -15,7 +15,15 @@ function background(element:Element):number[]|null {
   remaining*=1-color[3];
   if(remaining<.001) return rgb;
  }
- return null;
+ if(current) return null;
+ // Resolve the browser's actual system canvas color instead of assuming white.
+ const probe=document.createElement('span');
+ probe.style.cssText='position:fixed;visibility:hidden;color:Canvas';
+ document.documentElement.append(probe);
+ const canvas=rgba(getComputedStyle(probe).color);
+ probe.remove();
+ if(!canvas)return null;
+ return rgb.map((value,index)=>value+canvas[index]*remaining);
 }
 export function themeHint():Theme {
  const root=document.documentElement;

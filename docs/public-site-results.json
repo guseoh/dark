@@ -1,0 +1,70 @@
+{
+  "date": "2026-10-23T10:37:54.501Z",
+  "browser": "156.0.8078.4",
+  "results": [
+    {
+      "url": "https://example.com",
+      "before": {
+        "title": "Example Domain",
+        "theme": "",
+        "colorScheme": "light dark",
+        "body": "rgba(0, 0, 0, 0)"
+      },
+      "state": {
+        "apply": false,
+        "state": "PRESERVED",
+        "reason": "판단이 어려워 원본 유지 중",
+        "mode": "auto"
+      },
+      "styles": 0
+    },
+    {
+      "url": "https://www.iana.org/help/example-domains",
+      "before": {
+        "title": "Example Domains",
+        "theme": "",
+        "colorScheme": "normal",
+        "body": "rgb(255, 255, 255)"
+      },
+      "state": {
+        "apply": true,
+        "state": "APPLIED",
+        "reason": "밝은 원본 페이지를 다크 모드로 변환했습니다",
+        "mode": "auto"
+      },
+      "styles": 9
+    },
+    {
+      "url": "https://chatgpt.com",
+      "before": {
+        "title": "잠시만 기다리십시오…",
+        "theme": "",
+        "colorScheme": "normal",
+        "body": "rgba(0, 0, 0, 0)"
+      },
+      "state": {
+        "apply": false,
+        "state": "PRESERVED",
+        "reason": "판단이 어려워 원본 유지 중",
+        "mode": "auto"
+      },
+      "styles": 0
+    },
+    {
+      "url": "https://www.rfc-editor.org/rfc/rfc9110.html",
+      "before": {
+        "title": "RFC 9110: HTTP Semantics",
+        "theme": "RFC STD",
+        "colorScheme": "normal",
+        "body": "rgb(255, 255, 255)"
+      },
+      "state": {
+        "apply": true,
+        "state": "APPLIED",
+        "reason": "밝은 원본 페이지를 다크 모드로 변환했습니다",
+        "mode": "auto"
+      },
+      "styles": 10
+    }
+  ]
+}
