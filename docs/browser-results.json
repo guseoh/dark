@@ -1,18 +1,22 @@
 {
-  "date": "2026-10-23T10:58:56.228Z",
+  "date": "2026-10-23T11:24:19.621Z",
   "browser": "156.0.8078.4",
   "engine": {
     "darkreader": "4.9.133"
   },
   "results": [
     "native dark preserved",
+    "unrelated host setting leaves document generation unchanged",
     "light converted rgb(24, 26, 27)",
     "theme switch removes engine",
     "30 seconds stable",
     "five apply/remove cycles clean",
     "mode persisted on reload",
-    "permission cleanup message removes styles",
+    "simulated permission denial cleans styles",
     "reactivation after cleanup",
+    "gradient background is dark and photo filter preserved",
+    "five pushState routes remain applied without false protection",
+    "concurrent host saves remain independent",
     "no page exceptions"
   ]
 }
