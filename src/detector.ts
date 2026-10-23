@@ -1,0 +1,73 @@
+import {classify,luminance,type Theme} from './policy';
+function rgba(color:string):number[]|null {
+ const match=color.match(/^rgba?\(([^)]+)\)$/);
+ if(!match) return null;
+ const values=match[1].split(',').map(Number);
+ return values.length>=3 && values.every(Number.isFinite)?[...values.slice(0,3),values[3]??1]:null;
+}
+function background(element:Element):number[]|null {
+ let remaining=1, rgb=[0,0,0], current:Element|null=element;
+ for(let depth=0;current && depth<12;depth++,current=current.parentElement) {
+  const css=getComputedStyle(current);
+  if(css.filter!=='none'||css.mixBlendMode!=='normal'||Number(css.opacity)<1) return null;
+  let color=rgba(css.backgroundColor);
+  if(css.backgroundImage!=='none') {
+   // Computed opaque RGB gradients can be measured without interpreting photos.
+   // Be conservative about multiple layers, alpha stops and non-RGB color spaces.
+   const image=css.backgroundImage;
+   if(!/^(linear|radial)-gradient\(/.test(image) || /url\(|\),\s*(?:linear|radial|repeating)-gradient\(/.test(image)) return null;
+   const stops=(image.match(/rgba?\([^)]+\)/g)??[]).map(rgba);
+   if(stops.length<2 || stops.some(stop=>!stop || stop[3]!==1)) return null;
+   color=[0,1,2].map(index=>stops.reduce((sum,stop)=>sum+stop![index],0)/stops.length);
+   color.push(1);
+  }
+  if(!color) return null;
+  for(let i=0;i<3;i++) rgb[i]+=color[i]*color[3]*remaining;
+  remaining*=1-color[3];
+  if(remaining<.001) return rgb;
+ }
+ if(current) return null;
+ // Resolve the browser's actual system canvas color instead of assuming white.
+ const probe=document.createElement('span');
+ probe.style.cssText='position:fixed;visibility:hidden;color:Canvas';
+ document.documentElement.append(probe);
+ const canvas=rgba(getComputedStyle(probe).color);
+ probe.remove();
+ if(!canvas)return null;
+ return rgb.map((value,index)=>value+canvas[index]*remaining);
+}
+export function themeHint():Theme {
+ const root=document.documentElement;
+ const value=root.getAttribute('data-theme')??root.getAttribute('data-color-mode');
+ if(value==='dark'||root.classList.contains('dark')) return 'DARK';
+ if(value==='light'||root.classList.contains('light')) return 'LIGHT';
+ return 'UNKNOWN';
+}
+export function detect():Theme {
+ const samples:number[]=[], texts:number[]=[];
+ for(let y=0;y<4;y++) for(let x=0;x<4;x++) {
+  const element=document.elementFromPoint(innerWidth*(x+.5)/4,innerHeight*(y+.5)/4);
+  if(!element || element.closest('img,video,canvas,svg,.darkreader')) continue;
+  const bg=background(element); if(bg) samples.push(luminance(bg));
+ }
+ const candidate=classify(samples);
+ if(candidate==='UNKNOWN'||candidate==='MIXED') return candidate;
+ // Bounded traversal: do not scan entire large conversations.
+ const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_ELEMENT);
+ let count=0,node:Node|null=walker.currentNode;
+ while(node && count++<500 && texts.length<6) {
+  const element=node as Element;
+  if(!element.closest('script,style,.darkreader') && Array.from(element.childNodes).some(n=>n.nodeType===3 && n.textContent?.trim())) {
+   const box=element.getBoundingClientRect();
+   if(box.width && box.height && box.bottom>0 && box.top<innerHeight && box.right>0 && box.left<innerWidth) {
+    const bg=background(element),fg=rgba(getComputedStyle(element).color);
+    if(bg && fg && fg[3]===1) texts.push(luminance(fg)-luminance(bg));
+   }
+  }
+  node=walker.nextNode();
+ }
+ const agreements=texts.filter(delta=>candidate==='DARK'?delta>.15:delta<-.15).length;
+ if(agreements<3) return 'UNKNOWN';
+ const hint=themeHint();
+ return hint!=='UNKNOWN' && hint!==candidate?'UNKNOWN':candidate;
+}
