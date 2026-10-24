@@ -8,10 +8,10 @@ test('canonical auto shadows legacy force; null profile inherits default',async(
  try{
   const data={schemaVersion:2,siteModes:{'example.com':'force'},'siteMode:example.com':'auto','siteProfile:example.com':null,defaultProfile:'soft'};
   globalThis.chrome={storage:{local:{get:async()=>data}}};
-  assert.deepEqual(await readPreferences('example.com'),{mode:'auto',profile:'soft'});
+  const prefs=await readPreferences('example.com');assert.equal(prefs.mode,'auto');assert.equal(prefs.profile,'soft');assert.equal(prefs.brightness,95);
   data['siteProfile:example.com']='invalid';
   assert.equal((await readPreferences('example.com')).profile,'standard');
-  data.schemaVersion=3;await assert.rejects(readPreferences('example.com'),/설정 버전/);
+  data.schemaVersion=4;await assert.rejects(readPreferences('example.com'),/설정 버전/);
  }finally{globalThis.chrome=previous;}
 });
 test('AUTO is reserved for confirmed native dark; waiting and errors remain neutral',()=>{

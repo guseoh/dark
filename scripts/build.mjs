@@ -2,13 +2,14 @@ import {build} from 'esbuild';
 import {mkdir,copyFile,readFile,writeFile,cp,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const hash=createHash('sha256');
-for(const file of [...(await readdir('src')).filter(f=>f.endsWith('.ts')).map(f=>'src/'+f),'src/adapters/chatgpt.ts','manifest.json'])hash.update(await readFile(file));
+async function files(dir){const list=[];for(const e of await readdir(dir,{withFileTypes:true})){const p=dir+'/'+e.name;if(e.isDirectory())list.push(...await files(p));else list.push(p);}return list;}
+for(const file of [...await files('src'),...await files('assets/icons'),'scripts/build.mjs','package-lock.json','manifest.json','popup.html','options.html','popup.css','THIRD_PARTY_NOTICES.md'].sort())hash.update(file).update(await readFile(file));
 const buildRevision=hash.digest('hex').slice(0,12);
 await mkdir('dist/licenses',{recursive:true});
 for(const entry of ['content','background','popup','options']){
  await build({entryPoints:['src/'+entry+'.ts'],bundle:true,outfile:'dist/'+entry+'.js',format:'iife',target:'chrome120',legalComments:'eof',define:{__BUILD_REVISION__:JSON.stringify(buildRevision)}});
 }
-for(const entry of ['policy','control','presentation','settings']){
+for(const entry of ['policy','control','presentation','settings','preferences']){
  await build({entryPoints:['src/'+entry+'.ts'],bundle:true,outfile:'dist/'+entry+'.mjs',format:'esm',platform:'node'});
 }
 for(const file of ['manifest.json','popup.html','popup.css','options.html','THIRD_PARTY_NOTICES.md'])await copyFile(file,'dist/'+file);

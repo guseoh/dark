@@ -1,0 +1,35 @@
+{
+  "results": [
+    "v3 preferences migrate without losing mode, inheritance or native dark",
+    "compact real popup document is 280px with no overflow and keyboard controls",
+    "100 draft inputs write nothing; engine updates color without remove/reapply",
+    "preview disconnect restores latest saved brightness",
+    "apply persists fine brightness and native dark remains untouched",
+    "preset edit and delete preserve referenced appearance",
+    "exact/prefix boundary and SPA rule transitions",
+    "current-document recovery survives worker access but not reload",
+    "rapid mode writes settle on final choice and force skips color diagnosis",
+    "normal incoming text does not restart auto detection",
+    "backup invalid input has no write; replace and undo restore legacy and paths",
+    "options renders sites, presets, import preview and installation without unsafe HTML",
+    "permission inputs and dangerous backup values rejected",
+    "diagnostics contain no hostname, URL, input or page text",
+    "session pause preserves preferences and resumes both themes",
+    "30 warmed mode changes record visual and state latency",
+    "browser restart clears session pause but keeps V4 preferences"
+  ],
+  "timings": {
+    "force": {
+      "medianMs": 2036.7510000000038,
+      "p95Ms": 2125.701300000015
+    },
+    "preserve": {
+      "medianMs": 2044.7258000000002,
+      "p95Ms": 2077.2785000000003
+    },
+    "description": "Playwright click through first confirmed state and representative body color; includes automation overhead."
+  },
+  "limitations": [
+    "Personal Chrome logged-in ChatGPT theme flow and actual permission dialog interaction remain manual."
+  ]
+}

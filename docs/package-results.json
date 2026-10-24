@@ -1,0 +1,13 @@
+{
+  "version": "0.4.0",
+  "files": 27,
+  "results": [
+    "SHA256 verified",
+    "ZIP extracted without sources/dependencies",
+    "unmodified package loaded in isolated Chromium",
+    "popup starts without node_modules or page exceptions"
+  ],
+  "limitations": [
+    "Harness uses Node; separate physical Windows machine without Node is not exercised."
+  ]
+}

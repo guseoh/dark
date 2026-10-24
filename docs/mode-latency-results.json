@@ -1,0 +1,13 @@
+{
+  "force": {
+    "medianMs": 46.85999999999967,
+    "p95Ms": 91.38230000000021
+  },
+  "preserve": {
+    "medianMs": 45.190700000000106,
+    "p95Ms": 69.6215000000002
+  },
+  "samples": 30,
+  "warmup": 5,
+  "description": "Popup DOM click event delivery through representative body color and content state. Excludes Playwright click actionability wait; includes protocol overhead. Not a physical Chrome user latency measurement."
+}
