@@ -26,7 +26,7 @@ async function start(){
  const snapshot=():Snapshot=>({...state,mode:setting,effectiveMode:setting,profile,effectiveProfile:profile,brightness:value,scope,temporary,paused,source,activationMode:activation,systemDark,
   blockingGate:stopped?'permission':paused?'pause':systemBlocked()?'system':temporary?'temporary':'none',page:{origin:location.origin,path:location.pathname,host:location.hostname},
   warning:engine?.active()&&engine.failed()?'일부 외부 리소스 처리 실패':warning,warningCode:engine?.active()&&engine.failed()?'RESOURCE_FAILED':warning?'DETECTION_INCOMPLETE':'',
-  documentToken,stateVersion,generation,original,version,buildRevision:__BUILD_REVISION__,metrics:{...metrics}});
+  resourceOrigins:engine?.active()?engine.missingOrigins():[],documentToken,stateVersion,generation,original,version,buildRevision:__BUILD_REVISION__,metrics:{...metrics}});
  function publish(next=state){state=next;stateVersion++;const s=snapshot();for(const p of ports){try{p.postMessage(s);}catch{ports.delete(p);}}void send({type:'dark:published',snapshot:s}).catch(()=>{});}
  function cancelPreview(){previewOwner=undefined;if(engine?.active())engine.apply(value);}
  function measure(){const start=performance.now(),result=diagnose();metrics.checks++;metrics.lastCheckMs=performance.now()-start;event('diagnose',metrics.lastCheckMs);return result;}
@@ -128,7 +128,7 @@ async function start(){
  chrome.runtime.onMessage.addListener((m,_s,reply)=>{
   if(m?.documentToken&&m.documentToken!==documentToken){reply({error:'문서가 변경되었습니다.'});return;}
   if(m?.type==='dark:status')reply(snapshot());
-  else if(m?.type==='dark:check'){cache=undefined;retryCount=0;reset();reply({ok:true});}
+  else if(m?.type==='dark:check'){engine?.remove();cache=undefined;retryCount=0;reset();reply({ok:true});}
   else if(m?.type==='dark:navigate'){navigate();reply({ok:true});}
   else if(['dark:permission-check','dark:session','dark:temporary-changed'].includes(m?.type)){void readRuntime().then(()=>reply({ok:true}));return true;}
   else if(m?.type==='dark:resume'){void readRuntime(true).then(()=>reply({ok:true}));return true;}

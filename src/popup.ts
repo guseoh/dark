@@ -18,7 +18,7 @@ function draw(s:Snapshot){
  document.querySelectorAll<HTMLInputElement>('input[name=mode]').forEach(r=>{r.checked=r.value===s.mode;});
  if(!dirty){range.value=String(displayBrightness(s.brightness??90));updateNumber();}
  const scope=el<HTMLButtonElement>('scope-note');scope.hidden=!s.source?.rule;scope.textContent=s.source?.rule?.match==='exact'?'이 페이지 설정 사용 중 ↗':'하위 경로 설정 사용 중 ↗';
- const action=el<HTMLButtonElement>('primary');action.hidden=allowed&&ready&&!s.paused;action.disabled=mismatch||s.state==='UNSUPPORTED';action.textContent=!allowed?'이 사이트에서 사용':!ready?'다시 연결':'다시 사용';if(s.state==='UNSUPPORTED')action.hidden=true;
+ const action=el<HTMLButtonElement>('primary');action.hidden=allowed&&ready&&!s.paused&&!s.resourceOrigins?.length;action.disabled=mismatch||s.state==='UNSUPPORTED';action.textContent=!allowed?'이 사이트에서 사용':!ready?'다시 연결':s.resourceOrigins?.length?'외부 스타일 리소스 허용':'다시 사용';if(s.state==='UNSUPPORTED')action.hidden=true;
 }
 function failure(message:string){ready=false;clearDraft();if(message.includes('권한'))allowed=false;draw({...current,state:allowed?'DISCONNECTED':'PERMISSION_REQUIRED',reasonCode:allowed?'CONNECTION_LOST':'PERMISSION_REQUIRED'} as Snapshot);report(message);}
 async function connect(){
@@ -37,7 +37,9 @@ document.querySelectorAll<HTMLInputElement>('input[name=mode]').forEach(r=>r.onc
 el('primary').onclick=()=>{
  if(!url)return;
  if(!allowed)void chrome.permissions.request({origins:[url.origin+'/*']}).then(async granted=>{if(granted&&!closed){allowed=true;await connect();}else if(!granted)report('권한을 허용하지 않아 원본을 유지합니다.');}).catch(report);
- else if(!ready)void connect().catch(report);else void request({type:'dark:pause',paused:false}).catch(report);
+ else if(!ready)void connect().catch(report);
+ else if(current?.resourceOrigins?.length)void chrome.permissions.request({origins:current.resourceOrigins}).then(async granted=>{if(!granted){report('외부 리소스 권한을 허용하지 않아 일부 영역이 원본으로 남을 수 있습니다.');return;}if(connection)await request({type:'dark:document-command',target:connection.target,command:'check'});}).catch(report);
+ else void request({type:'dark:pause',paused:false}).catch(report);
 };
 function openSettings(){
  const proposed=engineBrightness(Number(range.value));clearDraft();

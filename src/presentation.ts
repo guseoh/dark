@@ -4,7 +4,7 @@ export interface Snapshot {
  state:string;reason:string;reasonCode:ReasonCode;mode:Mode;effectiveMode:Mode;
  profile:Profile;effectiveProfile:Profile;paused:boolean;warning:string;warningCode:string;
  documentToken:string;stateVersion:number;generation:number;original:string;version:string;buildRevision:string;
- brightness?:number;scope?:string;temporary?:boolean;metrics?:{checks:number;lastCheckMs:number;applies:number};
+ resourceOrigins?:string[];brightness?:number;scope?:string;temporary?:boolean;metrics?:{checks:number;lastCheckMs:number;applies:number};
  source?:PolicySource;activationMode?:ActivationMode;systemDark?:boolean|null;blockingGate?:'permission'|'pause'|'system'|'temporary'|'none';page?:{origin:string;path:string;host:string};
 }
 const reasons:Partial<Record<ReasonCode,string>>={

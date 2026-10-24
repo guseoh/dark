@@ -1,3 +1,4 @@
+import './resources';
 import {mode,profile} from './policy';
 import {settingKey,profileKey} from './settings';
 import {presentation,type Snapshot} from './presentation';

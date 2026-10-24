@@ -2,15 +2,35 @@ import type {Profile} from './policy';
 import {STANDARD_BRIGHTNESS,SOFT_BRIGHTNESS} from './brightness';
 import {enable,disable,isEnabled,setFetchMethod} from 'darkreader';
 let resourceFailed=false,epoch=0,lastBrightness=STANDARD_BRIGHTNESS;
+const missing=new Set<string>();
+export function missingOrigins(){return [...missing];}
 const requests=new Set<AbortController>();
 let notify=()=>{};export function onWarning(callback:()=>void){notify=callback;}
+function resourceFetch(url:URL,signal:AbortSignal):Promise<Response>{
+ if(!['http:','https:'].includes(url.protocol)||url.origin===location.origin)return fetch(url.href,{signal});
+ return new Promise((resolve,reject)=>{
+  const port=chrome.runtime.connect({name:'dark:resource'});let settled=false;
+  function finish(error?:Error,response?:Response){if(settled)return;settled=true;signal.removeEventListener('abort',abort);port.disconnect();if(error)reject(error);else resolve(response!);}
+  function abort(){finish(new Error('Resource cancelled'));}
+  signal.addEventListener('abort',abort,{once:true});
+  port.onDisconnect.addListener(()=>{void chrome.runtime.lastError;finish(new Error('Resource disconnected'));});
+  port.onMessage.addListener(message=>{
+   if(message.error){
+    // CORS-enabled resources remain usable with a site-only permission grant.
+    void fetch(url.href,{signal}).then(r=>finish(undefined,r),e=>{if(!signal.aborted&&message.permissionOrigin)missing.add(message.permissionOrigin);finish(e);});return;
+   }
+   try{const bytes=Uint8Array.from(atob(message.body),c=>c.charCodeAt(0));finish(undefined,new Response(bytes,{headers:{'Content-Type':message.type}}));}catch(error){finish(error as Error);}
+  });
+  if(signal.aborted)abort();else port.postMessage({url:url.href});
+ });
+}
 setFetchMethod(async url=>{
  const requestEpoch=epoch,controller=new AbortController();requests.add(controller);
  const timeout=setTimeout(()=>controller.abort(),5000);
  try {
   const parsed=new URL(url,location.href);
   if(!['http:','https:','data:','blob:'].includes(parsed.protocol)) throw Error('Unsupported resource');
-  const response=await fetch(parsed.href,{signal:controller.signal});if(!response.ok)throw Error('Resource HTTP '+response.status);
+  const response=await resourceFetch(parsed,controller.signal);if(!response.ok)throw Error('Resource HTTP '+response.status);
   // Buffer while cancellation is owned by this generation, including response body reads.
   const body=await response.arrayBuffer();return new Response(body,{status:response.status,headers:response.headers});
  } catch(error) { if(requestEpoch===epoch){resourceFailed=true;notify();} throw error; }
@@ -22,7 +42,7 @@ export function apply(profile:Profile|number = 'standard') {
  resourceFailed=false;lastBrightness=value;
  enable({brightness:value,contrast:100,sepia:0},{ignoreCSSUrl:[],invert:[],css:'',ignoreInlineStyle:[],ignoreImageAnalysis:['img','video'],disableStyleSheetsProxy:true});
 }
-export function remove() {epoch++;for(const c of requests)c.abort();requests.clear();resourceFailed=false;if(isEnabled()) disable();}
+export function remove() {epoch++;for(const c of requests)c.abort();requests.clear();missing.clear();resourceFailed=false;if(isEnabled()) disable();}
 export function failed() {return resourceFailed;}
 export function active() {return isEnabled();}
 export function restored() {return !document.querySelector('style.darkreader');}
