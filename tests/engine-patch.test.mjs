@@ -1,0 +1,3 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {patchDarkReader} from '../scripts/darkreader-patch.mjs';
+const source=await readFile(new URL('../node_modules/darkreader/darkreader.mjs',import.meta.url),'utf8');
+test('engine correction fails closed when upstream anchors change or correction is duplicated',()=>{assert.throws(()=>patchDarkReader(source.replace('function createDynamicStyleOverrides() {','function changedByUpstream() {')),/patch mismatch/);assert.throws(()=>patchDarkReader(patchDarkReader(source)),/patch mismatch/);});

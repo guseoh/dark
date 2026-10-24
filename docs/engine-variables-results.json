@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "darkreader": "4.9.133",
+    "patches": [
+      "inline-css-variables-v1"
+    ]
+  },
+  "baseline": {
+    "download": {
+      "bg": "rgb(255, 255, 255)",
+      "image": "none",
+      "color": "rgb(188, 185, 179)",
+      "filter": "none"
+    },
+    "gradient": {
+      "bg": "rgba(0, 0, 0, 0)",
+      "image": "none",
+      "color": "rgb(188, 185, 179)",
+      "filter": "none"
+    }
+  },
+  "results": [
+    "unmodified pinned engine independently reproduces white button and missing gradient",
+    "framework-independent inline color variables and both fallback levels darken on arbitrary host",
+    "download contrast is at least 4.5; source numeric variable and media stay intact",
+    "inline gradients, nested image aliases and URL image variables remain visible",
+    "same variable names can carry color and image values in different scopes",
+    "newly inserted variables render without page reload or source rewriting",
+    "source changes and source deletion replace old generated values",
+    "color to gradient and back updates role without losing the background",
+    "brightness updates existing palette and keyboard focus remains visible",
+    "preserve removes generated variable jobs and restores original appearance",
+    "re-enable and SPA-like path change retain generic handling",
+    "late image promises cannot overwrite a newer engine generation"
+  ]
+}
