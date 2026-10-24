@@ -10,8 +10,8 @@ test('exact rule dominates longest prefix and origin boundaries are preserved',(
 });
 test('v3 profile inheritance, legacy shadow and missing reference fallback',()=>{
  const d={schemaVersion:2,siteModes:{'example.com':'force'},'siteMode:example.com':'auto','siteProfile:example.com':null,defaultProfile:'soft'};
- assert.equal(resolve(d,url('/')).mode,'auto');assert.equal(resolve(d,url('/')).brightness,95);
- d['siteProfile:example.com']={kind:'preset',id:'absent'};assert.equal(resolve(d,url('/')).brightness,100);assert.equal(resolve(d,url('/')).missing,true);
+ assert.equal(resolve(d,url('/')).mode,'auto');assert.equal(resolve(d,url('/')).brightness,85);
+ d['siteProfile:example.com']={kind:'preset',id:'absent'};assert.equal(resolve(d,url('/')).brightness,90);assert.equal(resolve(d,url('/')).missing,true);
 });
 test('backup excludes runtime data and survives roundtrip',()=>{
  const d={'siteMode:example.com':'preserve','siteProfile:example.com':{kind:'preset',id:'reading'},customPresets:[preset],paused:true,backupUndo:{private:true},recentUrl:'secret'};
@@ -20,7 +20,7 @@ test('backup excludes runtime data and survives roundtrip',()=>{
 });
 test('replace tombstones old canonical settings and suppresses legacy',()=>{
  const current={'siteMode:example.com':'force','siteProfile:example.com':'soft','pathRules:example.com':[],siteModes:{'example.com':'force'}};
- const replaced={...current,...replacement(current,importBackup(exportBackup({})))};assert.equal(resolve(replaced,url('/')).mode,'auto');assert.equal(resolve(replaced,url('/')).brightness,100);
+ const replaced={...current,...replacement(current,importBackup(exportBackup({})))};assert.equal(resolve(replaced,url('/')).mode,'auto');assert.equal(resolve(replaced,url('/')).brightness,90);
 });
 test('merge preserves current settings and remaps conflicting preset references',()=>{
  const a={defaultProfile:'soft',customPresets:[preset],'siteMode:example.com':'force'},b=importBackup(exportBackup({customPresets:[{...preset,brightness:80}],'siteMode:other.example':'auto','siteProfile:other.example':{kind:'preset',id:'reading'},'siteMode:example.com':'preserve'}));

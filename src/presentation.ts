@@ -1,9 +1,11 @@
 import type {Mode,Profile,ReasonCode} from './policy';
+import type {PolicySource,ActivationMode} from './preferences';
 export interface Snapshot {
  state:string;reason:string;reasonCode:ReasonCode;mode:Mode;effectiveMode:Mode;
  profile:Profile;effectiveProfile:Profile;paused:boolean;warning:string;warningCode:string;
  documentToken:string;stateVersion:number;generation:number;original:string;version:string;buildRevision:string;
  brightness?:number;scope?:string;temporary?:boolean;metrics?:{checks:number;lastCheckMs:number;applies:number};
+ source?:PolicySource;activationMode?:ActivationMode;systemDark?:boolean|null;blockingGate?:'permission'|'pause'|'system'|'temporary'|'none';page?:{origin:string;path:string;host:string};
 }
 const reasons:Partial<Record<ReasonCode,string>>={
  LOW_SAMPLES:'판단에 필요한 배경·글자 표본이 부족해 원본을 유지합니다.',
@@ -13,6 +15,8 @@ const reasons:Partial<Record<ReasonCode,string>>={
  OSCILLATION:'반복 전환을 감지했습니다. 다시 검사로 재시도할 수 있습니다.'
 };
 export function presentation(s:Pick<Snapshot,'state'|'reason'|'reasonCode'>){
+ if(s.reasonCode==='SYSTEM_LIGHT')return {face:'off',token:'OFF',badge:'',title:'시스템 라이트 · 원본 유지',reason:'시스템 테마에 맞추고 있습니다. 설정에서 항상 사용으로 바꿀 수 있습니다.'};
+ if(s.reasonCode==='SYSTEM_UNKNOWN')return {face:'native',token:'확인 필요',badge:'?',title:'시스템 테마 확인 필요',reason:'색상 선호를 확인하지 못해 원본을 유지합니다.'};
  if(s.state==='APPLIED')return {face:'on',token:'ON',badge:'',title:s.reasonCode==='FORCED'?'강제 다크 적용 중':'다크 모드 적용 중',reason:s.reason};
  if(s.state==='NATIVE_DARK')return {face:'native',token:'AUTO',badge:'',title:'사이트 다크 모드 유지 중',reason:'이미 어두운 페이지라 추가 변환하지 않습니다.'};
  if(s.state==='PAUSED')return {face:'off',token:'OFF',badge:'',title:'이번 실행 동안 일시 중지됨',reason:'사이트별 설정은 보존됩니다. 다시 사용하면 기존 정책을 적용합니다.'};

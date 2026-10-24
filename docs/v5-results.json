@@ -1,0 +1,26 @@
+{
+  "version": "0.5.0",
+  "results": [
+    "new default is engine 90; native dark preserved with provenance",
+    "minimal popup uses radios and one slider, 280px by 260-300px, no details",
+    "slider keyboard and 100 preview inputs never write; cancel and close restore",
+    "display 110 persists engine 100 without changing native dark",
+    "settings handoff reuses current site, consumes session context and omits private URL query",
+    "current-site numeric control and reset use new units",
+    "preset creation, references and V4 custom values keep engine units",
+    "equal-valued rule changes update provenance without engine reapply",
+    "path override is explained and popup mode edits the actual rule",
+    "system activation matrix respects light/dark and all three policies",
+    "hidden system light removes styles; dark resumes when visible; pause dominates",
+    "settings context expires and options page is reused",
+    "stale target rejects writes after navigation and does not reload inputs",
+    "initial uncertainty retries at most twice; later stable content recovers",
+    "100 regular messages do not trigger detection or reapplication",
+    "backup v2 includes activation, v1 import preserves engine values, undo preserves new field",
+    "diagnostic owner closes on panel change; report omits paths and content",
+    "browser restart preserves activation and fine brightness while clearing pause"
+  ],
+  "limitations": [
+    "Isolated Chromium fixture and emulated color preference; actual Windows/Chrome OS preference and personal ChatGPT permission UI remain manual."
+  ]
+}

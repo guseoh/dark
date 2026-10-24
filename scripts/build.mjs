@@ -9,8 +9,8 @@ await mkdir('dist/licenses',{recursive:true});
 for(const entry of ['content','background','popup','options']){
  await build({entryPoints:['src/'+entry+'.ts'],bundle:true,outfile:'dist/'+entry+'.js',format:'iife',target:'chrome120',legalComments:'eof',define:{__BUILD_REVISION__:JSON.stringify(buildRevision)}});
 }
-for(const entry of ['policy','control','presentation','settings','preferences']){
- await build({entryPoints:['src/'+entry+'.ts'],bundle:true,outfile:'dist/'+entry+'.mjs',format:'esm',platform:'node'});
+for(const entry of ['policy','control','presentation','settings','preferences','brightness','connection']){
+ await build({entryPoints:['src/'+entry+'.ts'],bundle:true,outfile:'dist/'+entry+'.mjs',format:'esm',platform:'node',define:{__BUILD_REVISION__:JSON.stringify(buildRevision)}});
 }
 for(const file of ['manifest.json','popup.html','popup.css','options.html','THIRD_PARTY_NOTICES.md'])await copyFile(file,'dist/'+file);
 await cp('assets/icons','dist/icons',{recursive:true});

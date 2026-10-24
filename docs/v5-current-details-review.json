@@ -1,0 +1,8 @@
+{
+  "source": "V4 0.4.0 local fixture; extension popup document in isolated Chromium",
+  "closedHeightCssPx": 386,
+  "openHeightCssPx": 707,
+  "detailsControls": 5,
+  "widthCssPx": 280,
+  "limitation": "Document layout measurement, not personal Chrome native popup interaction."
+}
