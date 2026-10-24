@@ -1,8 +1,11 @@
 {
-  "date": "2026-10-24T03:45:37.975Z",
+  "date": "2026-10-24T07:32:55.827Z",
   "browser": "156.0.8078.4",
   "engine": {
-    "darkreader": "4.9.133"
+    "darkreader": "4.9.133",
+    "patches": [
+      "inline-css-variables-v1"
+    ]
   },
   "results": [
     "native dark preserved",

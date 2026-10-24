@@ -64,6 +64,7 @@ npm run build
 npm test
 npx playwright install chromium
 npm run test:browser
+npm run test:variables
 node tests/acceptance.mjs
 npm run test:v5
 npm run test:v3:worker
@@ -103,7 +104,7 @@ node tests/package.mjs
 
 ## 라이선스
 
-색상 변환 엔진 [Dark Reader](https://github.com/darkreader/darkreader) **4.9.133**을 사용합니다.
+색상 변환 엔진 [Dark Reader](https://github.com/darkreader/darkreader) **4.9.133**을 사용합니다. 빌드 시 [인라인 색상·이미지 변수 보정](scripts/darkreader-patch.mjs)을 적용하며, 원본 npm 패키지는 수정하지 않습니다. 엔진 버전·소스 검사에 실패하면 빌드를 중단합니다. 수정된 번들은 Dark Reader의 공식 배포물이 아닙니다.
 
 - 라이선스: **MIT License**
 - 저작권: **Copyright (c) 2026 Dark Reader Ltd.**
