@@ -1,7 +1,7 @@
 export type Mode = 'auto' | 'preserve' | 'force';
 export type Profile = 'standard' | 'soft';
 export type Theme = 'LIGHT' | 'DARK' | 'MIXED' | 'UNKNOWN';
-export type ReasonCode = 'NATIVE_DARK'|'USER_PRESERVE'|'FORCED'|'LIGHT_CONFIRMED'|'LOW_SAMPLES'|'SIGNAL_CONFLICT'|'UNSETTLED'|'UNSUPPORTED_BACKGROUND'|'PERMISSION_REQUIRED'|'SESSION_PAUSED'|'CONNECTION_LOST'|'CHECKING'|'OSCILLATION'|'ERROR';
+export type ReasonCode = 'NATIVE_DARK'|'USER_PRESERVE'|'FORCED'|'LIGHT_CONFIRMED'|'LOW_SAMPLES'|'SIGNAL_CONFLICT'|'UNSETTLED'|'UNSUPPORTED_BACKGROUND'|'PERMISSION_REQUIRED'|'SESSION_PAUSED'|'CONNECTION_LOST'|'CHECKING'|'OSCILLATION'|'ERROR'|'SYSTEM_LIGHT'|'SYSTEM_UNKNOWN';
 export function mode(value: unknown): Mode {return value==='preserve'||value==='force'?value:'auto';}
 export function profile(value: unknown): Profile {return value==='soft'?'soft':'standard';}
 export function decide(setting:Mode,theme:Theme) {

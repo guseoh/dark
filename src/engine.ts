@@ -1,6 +1,7 @@
 import type {Profile} from './policy';
+import {STANDARD_BRIGHTNESS,SOFT_BRIGHTNESS} from './brightness';
 import {enable,disable,isEnabled,setFetchMethod} from 'darkreader';
-let resourceFailed=false,epoch=0,lastBrightness=100;
+let resourceFailed=false,epoch=0,lastBrightness=STANDARD_BRIGHTNESS;
 const requests=new Set<AbortController>();
 let notify=()=>{};export function onWarning(callback:()=>void){notify=callback;}
 setFetchMethod(async url=>{
@@ -16,7 +17,7 @@ setFetchMethod(async url=>{
  finally{clearTimeout(timeout);requests.delete(controller);}
 });
 export function apply(profile:Profile|number = 'standard') {
- const value=typeof profile==='number'?profile:profile==='soft'?95:100;
+ const value=typeof profile==='number'?profile:profile==='soft'?SOFT_BRIGHTNESS:STANDARD_BRIGHTNESS;
  if(isEnabled()&&lastBrightness===value)return;
  resourceFailed=false;lastBrightness=value;
  enable({brightness:value,contrast:100,sepia:0},{ignoreCSSUrl:[],invert:[],css:'',ignoreInlineStyle:[],ignoreImageAnalysis:['img','video'],disableStyleSheetsProxy:true});

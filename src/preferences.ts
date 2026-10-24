@@ -1,4 +1,8 @@
 import {mode,siteModes,type Mode} from './policy';
+import {STANDARD_BRIGHTNESS,SOFT_BRIGHTNESS} from './brightness';
+export type ActivationMode='always'|'system';
+export function activationMode(v:unknown):ActivationMode{if(v==null||v==='always')return 'always';if(v==='system')return 'system';throw Error('잘못된 활성 조건');}
+export interface PolicySource{modeSource:'default'|'host'|'path';brightnessSource:'default'|'host'|'path';selection:Selection;rule?:Rule}
 export type Selection={kind:'builtin';id:'standard'|'soft'}|{kind:'preset';id:string}|{kind:'custom';brightness:number}|{kind:'inherit'};
 export interface Preset{id:string;name:string;brightness:number}
 export interface Rule{origin:string;path:string;match:'exact'|'prefix';mode:Mode;selection:Selection}
@@ -35,17 +39,18 @@ export const ruleKey=(r:Rule)=>r.origin+'|'+r.match+'|'+r.path;
 export function rules(v:unknown):Rule[]{if(v==null)return [];if(!Array.isArray(v)||v.length>100)throw Error('호스트당 경로 규칙은 최대 100개입니다.');const seen=new Set<string>();return v.map(raw=>{const r=rule(raw),key=ruleKey(r);if(seen.has(key))throw Error('중복 경로 규칙');seen.add(key);return r;});}
 function safeSelection(v:unknown,inherit=true){try{return selection(v,inherit);}catch{return standard;}}
 export function resolve(data:Data,url:URL){
- if(typeof data.schemaVersion==='number'&&data.schemaVersion>3)throw Error('지원하지 않는 설정 버전');
+ if(typeof data.schemaVersion==='number'&&data.schemaVersion>4)throw Error('지원하지 않는 설정 버전');
  const list=presets(data.customPresets),site=safeSelection(data['siteProfile:'+url.hostname]);
  const matches=rules(data['pathRules:'+url.hostname]).filter(r=>r.origin===url.origin&&(r.match==='exact'?url.pathname===r.path:r.path==='/'||url.pathname===r.path||url.pathname.startsWith(r.path+'/'))).sort((a,b)=>Number(b.match==='exact')-Number(a.match==='exact')||b.path.length-a.path.length);
- const selected=matches[0];let picked=selected?.selection??site;
- if(picked.kind==='inherit')picked=site;if(picked.kind==='inherit')picked=safeSelection(data.defaultProfile,false);
+ const selected=matches[0];let picked=selected?.selection??site,brightnessSource:PolicySource['brightnessSource']=selected?'path':'host';
+ if(picked.kind==='inherit'){picked=site;brightnessSource='host';}if(picked.kind==='inherit'){picked=safeSelection(data.defaultProfile,false);brightnessSource='default';}
  const missing=picked.kind==='preset'&&!list.some(p=>p.id===picked.id);
- const value=picked.kind==='custom'?picked.brightness:picked.kind==='preset'?list.find(p=>p.id===picked.id)?.brightness??100:picked.kind==='builtin'&&picked.id==='soft'?95:100;
- return {mode:selected?.mode??mode(data['siteMode:'+url.hostname]??siteModes(data.siteModes)[url.hostname]),profile:value===95?'soft' as const:'standard' as const,brightness:value,selection:picked,scope:selected?.match??'site',rule:selected,missing};
+ const value=picked.kind==='custom'?picked.brightness:picked.kind==='preset'?list.find(p=>p.id===picked.id)?.brightness??STANDARD_BRIGHTNESS:picked.kind==='builtin'&&picked.id==='soft'?SOFT_BRIGHTNESS:STANDARD_BRIGHTNESS;
+ const modeSource:PolicySource['modeSource']=selected?'path':data['siteMode:'+url.hostname]!==undefined||siteModes(data.siteModes)[url.hostname]!==undefined?'host':'default';
+ return {mode:selected?.mode??mode(data['siteMode:'+url.hostname]??siteModes(data.siteModes)[url.hostname]),profile:value===SOFT_BRIGHTNESS?'soft' as const:'standard' as const,brightness:value,selection:picked,scope:selected?.match??'site',rule:selected,missing,activationMode:activationMode(data.activationMode),source:{modeSource,brightnessSource,selection:picked,rule:selected} as PolicySource};
 }
 export function settingsSnapshot(data:Data):Data{
- const result:Data={schemaVersion:3,defaultProfile:selection(data.defaultProfile,false),customPresets:presets(data.customPresets)};
+ const result:Data={schemaVersion:4,activationMode:activationMode(data.activationMode),defaultProfile:selection(data.defaultProfile,false),customPresets:presets(data.customPresets)};
  for(const [key,value]of Object.entries(data))if(/^(siteMode:|siteProfile:|pathRules:)/.test(key))result[key]=value;
  for(const [h,m]of Object.entries(siteModes(data.siteModes)))if(!Object.hasOwn(result,'siteMode:'+h))result['siteMode:'+host(h)]=mode(m);
  return result;
@@ -54,11 +59,12 @@ export function settingsRevision(data:Data){
  const stable=(v:unknown):unknown=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b)).map(([k,x])=>[k,stable(x)])):v;
  return JSON.stringify(stable(settingsSnapshot(data)));
 }
-export function exportBackup(data:Data){const d=settingsSnapshot(data);return {format:'dark-settings',formatVersion:1,exportedAt:new Date().toISOString(),defaultProfile:d.defaultProfile,customPresets:d.customPresets,sites:Object.keys(d).filter(k=>k.startsWith('siteMode:')||k.startsWith('siteProfile:')).map(k=>k.split(':').slice(1).join(':')).filter((v,i,a)=>a.indexOf(v)===i).sort().map(h=>({host:h,mode:mode(d['siteMode:'+h]),selection:selection(d['siteProfile:'+h])})),pathRules:Object.entries(d).filter(([k])=>k.startsWith('pathRules:')).flatMap(([,v])=>rules(v))};}
+export function exportBackup(data:Data){const d=settingsSnapshot(data);return {format:'dark-settings',formatVersion:2,exportedAt:new Date().toISOString(),activationMode:d.activationMode,defaultProfile:d.defaultProfile,customPresets:d.customPresets,sites:Object.keys(d).filter(k=>k.startsWith('siteMode:')||k.startsWith('siteProfile:')).map(k=>k.split(':').slice(1).join(':')).filter((v,i,a)=>a.indexOf(v)===i).sort().map(h=>({host:h,mode:mode(d['siteMode:'+h]),selection:selection(d['siteProfile:'+h])})),pathRules:Object.entries(d).filter(([k])=>k.startsWith('pathRules:')).flatMap(([,v])=>rules(v))};}
 export function importBackup(raw:unknown):Data{
- const b=object(raw);fields(b,['format','formatVersion','exportedAt','defaultProfile','customPresets','sites','pathRules']);
- if(new TextEncoder().encode(JSON.stringify(b)).length>1048576||b.format!=='dark-settings'||b.formatVersion!==1||!Array.isArray(b.sites)||b.sites.length>1000||!Array.isArray(b.pathRules)||b.pathRules.length>1000)throw Error('지원하지 않거나 너무 큰 백업');
- const list=presets(b.customPresets),result:Data={schemaVersion:3,defaultProfile:selection(b.defaultProfile,false),customPresets:list},seen=new Set<string>();
+ const b=object(raw);fields(b,['format','formatVersion','exportedAt','defaultProfile','customPresets','sites','pathRules',...(b.formatVersion===2?['activationMode']:[])]);
+ if(new TextEncoder().encode(JSON.stringify(b)).length>1048576||b.format!=='dark-settings'||![1,2].includes(Number(b.formatVersion))||typeof b.formatVersion!=='number'||!Array.isArray(b.sites)||b.sites.length>1000||!Array.isArray(b.pathRules)||b.pathRules.length>1000)throw Error('지원하지 않거나 너무 큰 백업');
+ if(b.formatVersion===2&&!['always','system'].includes(String(b.activationMode)))throw Error('활성 조건 누락');
+ const list=presets(b.customPresets),result:Data={schemaVersion:4,activationMode:b.formatVersion===1?'always':activationMode(b.activationMode),defaultProfile:selection(b.defaultProfile,false),customPresets:list},seen=new Set<string>();
  const check=(s:Selection)=>{if(s.kind==='preset'&&!list.some(p=>p.id===s.id))throw Error('프리셋 참조가 없습니다.');return s;};check(result.defaultProfile as Selection);
  for(const rawSite of b.sites){const s=object(rawSite);fields(s,['host','mode','selection']);const h=host(s.host);if(seen.has(h)||!['auto','preserve','force'].includes(String(s.mode)))throw Error('중복 사이트 또는 잘못된 모드');seen.add(h);result['siteMode:'+h]=s.mode;result['siteProfile:'+h]=check(selection(s.selection));}
  for(const rawRule of b.pathRules){const r=rule(rawRule),key='pathRules:'+new URL(r.origin).hostname;check(r.selection);const a=(result[key]??[]) as Rule[];a.push(r);result[key]=rules(a);}

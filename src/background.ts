@@ -1,7 +1,8 @@
 import {mode,profile} from './policy';
 import {settingKey,profileKey} from './settings';
 import {presentation,type Snapshot} from './presentation';
-import {host,selection,presets,rule,rules,ruleKey,settingsSnapshot,settingsRevision,exportBackup,importBackup,replacement,mergeSettings,type Data,type Selection} from './preferences';
+import {host,selection,presets,rule,rules,ruleKey,settingsSnapshot,settingsRevision,exportBackup,importBackup,replacement,mergeSettings,activationMode,type Data,type Selection} from './preferences';
+declare const __BUILD_REVISION__:string;
 let registration=Promise.resolve(),writes=Promise.resolve();
 function serial<T>(task:()=>Promise<T>):Promise<T>{const result=writes.catch(()=>{}).then(task);writes=result.then(()=>{},()=>{});return result;}
 async function sync(){
@@ -40,7 +41,7 @@ async function refreshIcon(tabId:number){
  }
 }
 for(const event of [chrome.runtime.onInstalled,chrome.runtime.onStartup])event.addListener(()=>{void reconcile().catch(console.error);});
-chrome.permissions.onAdded.addListener(()=>{void reconcile().catch(console.error);});
+chrome.permissions.onAdded.addListener(()=>{void reconcile().then(async()=>{const tabs=await chrome.tabs.query({});await Promise.allSettled(tabs.filter(t=>t.id!==undefined&&t.url?.startsWith('http')).map(t=>activateTab(t.id!)));}).catch(console.error);});
 chrome.permissions.onRemoved.addListener(()=>{void reconcile().catch(console.error);void broadcast('dark:permission-check').catch(console.error);void chrome.tabs.query({}).then(tabs=>Promise.allSettled(tabs.filter(t=>t.id!==undefined).map(t=>refreshIcon(t.id!))));});
 chrome.tabs.onActivated.addListener(info=>{void refreshIcon(info.tabId).catch(()=>{});});
 chrome.tabs.onUpdated.addListener((tabId,change)=>{
@@ -49,8 +50,26 @@ chrome.tabs.onUpdated.addListener((tabId,change)=>{
  if(change.status==='complete')void refreshIcon(tabId).catch(()=>{});
 });
 function extensionOnly(sender:chrome.runtime.MessageSender){if(!sender.url?.startsWith(chrome.runtime.getURL('')))throw Error('설정은 확장 화면에서만 변경할 수 있습니다.');}
-async function data(){const d=await chrome.storage.local.get(null);if(typeof d.schemaVersion==='number'&&d.schemaVersion>3)throw Error('지원하지 않는 설정 버전');return d;}
+async function data(){const d=await chrome.storage.local.get(null);if(typeof d.schemaVersion==='number'&&d.schemaVersion>4)throw Error('지원하지 않는 설정 버전');return d;}
 function referenced(s:Selection,d:Data){if(s.kind==='preset'&&!presets(d.customPresets).some(p=>p.id===s.id))throw Error('프리셋이 존재하지 않습니다.');return s;}
+async function status(tabId:number){return await chrome.tabs.sendMessage(tabId,{type:'dark:status'}) as Snapshot;}
+async function validateTarget(target:{tabId:number;documentToken:string;locationKey:string;buildRevision:string}){
+ if(!Number.isInteger(target.tabId)||typeof target.documentToken!=='string')throw Error('잘못된 문서 대상');
+ const s=await status(target.tabId);
+ if(s.documentToken!==target.documentToken||!s.page||s.page.origin+s.page.path!==target.locationKey)throw Error('문서 또는 경로가 변경되었습니다. 설정을 다시 여세요.');
+ if(!await chrome.permissions.contains({origins:[s.page.origin+'/*']}))throw Error('사이트 권한이 필요합니다.');
+ if(s.buildRevision!==__BUILD_REVISION__||target.buildRevision!==__BUILD_REVISION__||s.version!==chrome.runtime.getManifest().version)throw Error('확장이 갱신되었습니다. 입력을 보존하고 페이지를 새로고침하세요.');
+ if(s.blockingGate==='permission')throw Error('사이트 권한이 필요합니다.');return s;
+}
+async function activateTab(tabId:number){
+ const tab=await chrome.tabs.get(tabId),url=new URL(tab.url??'');
+ if(!['http:','https:'].includes(url.protocol))throw Error('지원하지 않는 페이지');
+ if(!await chrome.permissions.contains({origins:[url.origin+'/*']}))throw Error('사이트 권한이 필요합니다.');
+ let existing:Snapshot|undefined;try{existing=await status(tabId);}catch{/* First injection. */}
+ if(existing?.version&&(existing.version!==chrome.runtime.getManifest().version||existing.buildRevision!==__BUILD_REVISION__))throw Error('입력을 보존한 뒤 페이지를 직접 새로고침하세요.');
+ await reconcile();await chrome.scripting.executeScript({target:{tabId},files:['content.js']});
+ await chrome.tabs.sendMessage(tabId,{type:'dark:resume'});return {ok:true};
+}
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  if(!message?.type?.startsWith('dark:'))return;
  void (async()=>{
@@ -64,6 +83,26 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
    return {ok:true};
   }
   extensionOnly(sender);
+  if(message.target)await validateTarget(message.target);
+  if(message.type==='dark:open-settings'){
+   const tab=message.tabId!==undefined?await chrome.tabs.get(message.tabId):undefined;
+   if(tab?.url&&/^https?:/.test(tab.url)){
+    const u=new URL(tab.url);await chrome.storage.session.set({settingsContext:{tabId:tab.id,documentToken:message.target?.documentToken,url:u.origin+u.pathname,createdAt:Date.now(),draftBrightness:message.draftBrightness}});
+   }else await chrome.storage.session.remove('settingsContext');
+   await chrome.runtime.openOptionsPage();return {ok:true};
+  }
+  if(message.type==='dark:settings-context')return serial(async()=>{
+   const {settingsContext}=await chrome.storage.session.get('settingsContext');await chrome.storage.session.remove('settingsContext');
+   const context=settingsContext as {tabId:number;url:string;createdAt:number;documentToken?:string;draftBrightness?:number}|undefined;
+   if(!context||typeof context.createdAt!=='number'||Date.now()-context.createdAt>300000)return {context:null};
+   const tab=await chrome.tabs.get(context.tabId).catch(()=>undefined);if(!tab?.url)return {context:null};const u=new URL(tab.url);
+   if(u.origin+u.pathname!==context.url)return {context:null};return {context};
+  });
+  if(message.type==='dark:document-command'){
+   if(!message.target||!['check','diagnostics'].includes(message.command))throw Error('잘못된 문서 명령');
+   return chrome.tabs.sendMessage(message.target.tabId,{type:'dark:'+message.command,documentToken:message.target.documentToken});
+  }
+  if(message.type==='dark:activation')return serial(async()=>{await data();if(!['always','system'].includes(message.activationMode))throw Error('잘못된 활성 조건');await chrome.storage.local.set({schemaVersion:4,activationMode:activationMode(message.activationMode)});return {ok:true};});
   if(message.type==='dark:preferences')return {data:settingsSnapshot(await data())};
   if(message.type==='dark:temporary'){
    const tab=await chrome.tabs.get(message.tabId),s=await chrome.tabs.sendMessage(tab.id!,{type:'dark:status'}) as Snapshot;
@@ -73,13 +112,13 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(message.type==='dark:rule-save'||message.type==='dark:rule-remove')return serial(async()=>{
    const r=rule(message.rule),h=new URL(r.origin).hostname,d=await data(),key='pathRules:'+h;
    referenced(r.selection,d);const list=rules(d[key]).filter(x=>ruleKey(x)!==ruleKey(r));if(message.type==='dark:rule-save')list.push(r);
-   const next={...d,[key]:rules(list)};importBackup(exportBackup(next));await chrome.storage.local.set({schemaVersion:3,[key]:list});return {ok:true};
+   const next={...d,[key]:rules(list)};importBackup(exportBackup(next));await chrome.storage.local.set({schemaVersion:4,[key]:list});return {ok:true};
   });
   if(message.type==='dark:preset-save'||message.type==='dark:preset-delete')return serial(async()=>{
    const d=await data(),list=presets(d.customPresets),id=message.id;
    if(message.type==='dark:preset-save'){
     const incoming=presets([message.preset])[0],next=presets([...list.filter(p=>p.id!==incoming.id),incoming]);
-    const values:Data={schemaVersion:3,customPresets:next};
+    const values:Data={schemaVersion:4,customPresets:next};
     if(message.assignment){
      const assigned={kind:'preset',id:incoming.id};
      if(message.assignment.rule){const r=rule({...message.assignment.rule,selection:assigned}),key='pathRules:'+new URL(r.origin).hostname;values[key]=rules([...rules(d[key]).filter(x=>ruleKey(x)!==ruleKey(r)),r]);}
@@ -87,7 +126,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     }
     importBackup(exportBackup({...d,...values}));await chrome.storage.local.set(values);
    }else{
-    const existing=list.find(p=>p.id===id);if(!existing)throw Error('프리셋이 없습니다.');const values:Data={schemaVersion:3,customPresets:list.filter(p=>p.id!==id)};
+    const existing=list.find(p=>p.id===id);if(!existing)throw Error('프리셋이 없습니다.');const values:Data={schemaVersion:4,customPresets:list.filter(p=>p.id!==id)};
     const replace=(s:Selection):Selection=>s.kind==='preset'&&s.id===id?{kind:'custom',brightness:existing.brightness}:s;
     values.defaultProfile=replace(selection(d.defaultProfile,false));
     for(const [key,v]of Object.entries(d))if(key.startsWith('siteProfile:'))values[key]=replace(selection(v));else if(key.startsWith('pathRules:'))values[key]=rules(v).map(r=>({...r,selection:replace(r.selection)}));
@@ -116,9 +155,9 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     const d=await data();
     if(message.type==='dark:reset'){
      // Canonical defaults shadow the legacy map, including after reload.
-     await chrome.storage.local.set({schemaVersion:3,[settingKey(keyHost)]:'auto',[profileKey(keyHost)]:null,['pathRules:'+keyHost]:[]});
+     await chrome.storage.local.set({schemaVersion:4,[settingKey(keyHost)]:'auto',[profileKey(keyHost)]:null,['pathRules:'+keyHost]:[]});
     }else{
-     const values:Record<string,unknown>={schemaVersion:3};
+     const values:Record<string,unknown>={schemaVersion:4};
      if(message.mode!==undefined){if(!['auto','preserve','force'].includes(message.mode))throw Error('잘못된 모드');values[settingKey(keyHost)]=mode(message.mode);}
      if(message.profile!==undefined){if(!['standard','soft','inherit'].includes(message.profile))throw Error('잘못된 프리셋');values[profileKey(keyHost)]=message.profile==='inherit'?null:profile(message.profile);}
      if(message.selection!==undefined)values[profileKey(keyHost)]=referenced(selection(message.selection),d);
@@ -128,16 +167,11 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
    });
   }
   if(message.type==='dark:default-profile'){
-   return serial(async()=>{const d=await data();if(message.selection===undefined&&!['standard','soft'].includes(message.profile))throw Error('잘못된 프리셋');await chrome.storage.local.set({schemaVersion:3,defaultProfile:referenced(selection(message.selection??message.profile,false),d)});return {ok:true};});
+   return serial(async()=>{const d=await data();if(message.selection===undefined&&!['standard','soft'].includes(message.profile))throw Error('잘못된 프리셋');await chrome.storage.local.set({schemaVersion:4,defaultProfile:referenced(selection(message.selection??message.profile,false),d)});return {ok:true};});
   }
   if(message.type!=='dark:activate')return;
-  const tab=await chrome.tabs.get(message.tabId),url=new URL(tab.url??'');
-  if(tab.id===undefined||!['http:','https:'].includes(url.protocol))throw Error('지원하지 않는 페이지');
-  if(!await chrome.permissions.contains({origins:[url.origin+'/*']}))throw Error('사이트 권한이 필요합니다.');
-  await reconcile();
-  await chrome.scripting.executeScript({target:{tabId:tab.id},files:['content.js']});
-  await chrome.tabs.sendMessage(tab.id,{type:'dark:resume'});
-  return {ok:true};
+  if(message.documentToken){const current=await status(message.tabId);if(current.documentToken!==message.documentToken)throw Error('문서가 변경되었습니다. 팝업을 다시 여세요.');}
+  return activateTab(message.tabId);
  })().then(respond,error=>respond({error:String(error)}));
  return true;
 });
