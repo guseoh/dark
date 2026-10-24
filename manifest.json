@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
+  "minimum_chrome_version": "120",
   "name": "Dark — Native Theme Aware",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "밝은 페이지는 다크 모드로, 이미 어두운 페이지는 원본 그대로.",
   "permissions": [
     "storage",

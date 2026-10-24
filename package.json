@@ -1,6 +1,6 @@
 {
   "name": "dark",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,10 @@
     "test:browser": "node tests/browser.mjs",
     "icons": "node scripts/icons.mjs",
     "test:v3": "node tests/v3.mjs",
-    "test:v3:worker": "node tests/v3-worker.mjs"
+    "test:v3:worker": "node tests/v3-worker.mjs",
+    "test:v4": "node tests/v4.mjs",
+    "test:performance": "node tests/performance.mjs",
+    "package": "node scripts/package.mjs"
   },
   "dependencies": {
     "darkreader": "4.9.133"

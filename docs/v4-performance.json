@@ -1,0 +1,18 @@
+{
+  "label": "v4",
+  "chromium": "156.0.8078.4",
+  "durationMs": 60000,
+  "mutationsPerSecond": 10,
+  "generationDelta": 0,
+  "checksDelta": 0,
+  "fallbackRemovals": 0,
+  "scriptSeconds": 0.528421,
+  "taskSeconds": 2.591186,
+  "heapDeltaBytes": 62408,
+  "diagnoseMedianMs": 1,
+  "diagnoseP95Ms": 1.5,
+  "contentBytes": 307284,
+  "limitations": [
+    "CPU is whole renderer ScriptDuration/TaskDuration, not policy-only attribution. Heap delta includes engine/page allocations and is not a leak proof. One 60s sample; no superiority claim."
+  ]
+}

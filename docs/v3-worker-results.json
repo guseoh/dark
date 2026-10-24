@@ -1,6 +1,6 @@
 {
-  "date": "2026-10-23T15:09:24.010Z",
-  "version": "0.3.0",
+  "date": "2026-10-24T01:34:37.678Z",
+  "version": "0.4.0",
   "results": [
     "session pause survives real service-worker target termination and wake-up",
     "new document stays unconverted after worker wake-up"

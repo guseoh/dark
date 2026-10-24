@@ -3,6 +3,7 @@ export interface Snapshot {
  state:string;reason:string;reasonCode:ReasonCode;mode:Mode;effectiveMode:Mode;
  profile:Profile;effectiveProfile:Profile;paused:boolean;warning:string;warningCode:string;
  documentToken:string;stateVersion:number;generation:number;original:string;version:string;buildRevision:string;
+ brightness?:number;scope?:string;temporary?:boolean;metrics?:{checks:number;lastCheckMs:number;applies:number};
 }
 const reasons:Partial<Record<ReasonCode,string>>={
  LOW_SAMPLES:'판단에 필요한 배경·글자 표본이 부족해 원본을 유지합니다.',

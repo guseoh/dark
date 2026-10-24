@@ -25,8 +25,8 @@ try{
  }
  const result=await send('Runtime.evaluate',{expression:"JSON.stringify({viewport:innerWidth,body:document.body.getBoundingClientRect().width,root:document.documentElement.getBoundingClientRect().width,height:innerHeight,scrollWidth:document.documentElement.scrollWidth})",returnByValue:true});
  const metrics=JSON.parse(result.result.value);
- // Chrome may reserve an extra scrollbar gutter around the 360px content.
- if(metrics.viewport<360||metrics.viewport>380||metrics.body!==360||metrics.root!==360||metrics.scrollWidth>metrics.viewport)throw Error('Incorrect native popup dimensions: '+JSON.stringify(metrics));
+ // Chrome may reserve an extra scrollbar gutter around the 280px content.
+ if(metrics.viewport<280||metrics.viewport>300||metrics.body!==280||metrics.root!==280||metrics.scrollWidth>metrics.viewport)throw Error('Incorrect native popup dimensions: '+JSON.stringify(metrics));
  const shot=await send('Page.captureScreenshot',{format:'png'});
  const out='work/popup-size/';
  await mkdir(out,{recursive:true});
