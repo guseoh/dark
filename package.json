@@ -16,7 +16,8 @@
     "package": "node scripts/package.mjs",
     "test:v5": "node tests/v5.mjs",
     "test:variables": "node tests/variables.mjs",
-    "test:fixes": "node tests/fixes.mjs"
+    "test:fixes": "node tests/fixes.mjs",
+    "test:popup": "node tests/popup.mjs"
   },
   "dependencies": {
     "darkreader": "4.9.133"

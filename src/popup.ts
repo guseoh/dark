@@ -1,11 +1,19 @@
 import {presentation,type Snapshot} from './presentation';
+import type {Mode} from './policy';
 import {displayBrightness,engineBrightness} from './brightness';
 import {DocumentConnection,request,saveEffective} from './connection';
 const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const modes=el<HTMLFieldSetElement>('modes'),profiles=el<HTMLFieldSetElement>('profiles'),range=el<HTMLInputElement>('brightness');
 let tab:chrome.tabs.Tab,url:URL|undefined,connection:DocumentConnection|undefined,current:Snapshot|undefined,allowed=false,ready=false,dirty=false,previewTimer:ReturnType<typeof setTimeout>|undefined,previewAt=0,closed=false;
-function report(e:unknown){el('toast').textContent=String(e);}
-function updateNumber(){el('brightness-value').textContent=range.value+'%';range.setAttribute('aria-valuetext',range.value+'%'+(range.value==='100'?', 기본 밝기':''));}
+const modeHelp:Record<Mode,string>={auto:'밝은 페이지만 어둡게 바꿉니다.',preserve:'이 사이트의 원래 색을 그대로 둡니다.',force:'테마를 확인하지 않고 항상 어둡게 바꿉니다.'};
+function report(e:unknown){el('toast').textContent=String(e).replace(/^(Error: )+/,'');}
+function updateNumber(){el('brightness-value').textContent=range.value+'%';range.setAttribute('aria-valuetext',range.value+'%'+(range.value==='100'?', 기본 밝기':''));range.parentElement!.style.setProperty('--at',String((Number(range.value)-80)/50));el('default').hidden=range.value==='100';}
+// The mode explains itself. Anything unusual shows its reason instead.
+function helpText(s:Snapshot,reason:string){
+ if(s.temporary&&!s.paused)return '페이지를 새로고침하면 설정대로 돌아갑니다.';
+ const ordinary=s.state==='APPLIED'||s.state==='CHECKING'||s.state==='BYPASSED'&&s.mode==='preserve'&&!s.reasonCode?.startsWith('SYSTEM');
+ return ordinary?modeHelp[s.mode]??'':reason??'';
+}
 function clearDraft(){clearTimeout(previewTimer);dirty=false;connection?.preview('cancel-preview');el('draft-actions').hidden=true;el('draft').textContent='';}
 function draw(s:Snapshot){
  const old=current;if(old?.page&&s.page&&old.page.origin+old.page.path!==s.page.origin+s.page.path)clearDraft();current=s;
@@ -13,6 +21,7 @@ function draw(s:Snapshot){
  const view=presentation(s),mismatch=!!s.version&&(s.version!==chrome.runtime.getManifest().version||s.buildRevision!==connection?.buildRevision);
  el('status').textContent=s.temporary?'현재 문서만 원본 유지':view.title;el<HTMLImageElement>('brand-icon').src='icons/face-'+view.face+'-32.png';
  const warning=mismatch?'입력을 보존하고 페이지를 새로고침하세요.':s.warning??'';el('warning').textContent=warning;el('warning').hidden=!warning;
+ const unusable=!allowed||s.state==='UNSUPPORTED';modes.hidden=profiles.hidden=unusable;el('help').textContent=helpText(s,view.reason);
  modes.disabled=profiles.disabled=!ready||!allowed||mismatch;
  if(s.page){url=new URL(s.page.origin+s.page.path);el('host').textContent=s.page.host;el('host').title=s.page.host;}
  document.querySelectorAll<HTMLInputElement>('input[name=mode]').forEach(r=>{r.checked=r.value===s.mode;});
@@ -26,13 +35,16 @@ async function connect(){
 }
 range.oninput=()=>{
  dirty=true;updateNumber();el('draft-actions').hidden=false;
- el('draft').textContent=current?.state==='APPLIED'?'':'저장만 가능 · 현재 화면에는 미적용';
+ el('draft').textContent=current?.state==='APPLIED'?'':'지금 화면에는 보이지 않고 저장만 됩니다.';
  clearTimeout(previewTimer);previewTimer=setTimeout(()=>{previewAt=Date.now();connection?.preview('preview',{brightness:engineBrightness(Number(range.value))});},Math.max(0,100-(Date.now()-previewAt)));
 };
-el('cancel').onclick=()=>{clearDraft();if(current)draw(current);};
-el('apply').onclick=()=>{clearTimeout(previewTimer);if(!connection||!current)return;const c=connection;void saveEffective(c,current,{selection:{kind:'custom',brightness:engineBrightness(Number(range.value))}}).then(()=>{dirty=false;c.preview('commit-preview');el('draft-actions').hidden=true;el('draft').textContent='';}).catch(e=>{clearDraft();if(current)draw(current);report(e);});};
+// Return focus to the slider, because the pressed button disappears.
+el('default').onclick=()=>{range.value='100';range.focus();range.dispatchEvent(new Event('input'));};
+range.onkeydown=e=>{if(e.key==='Enter'&&dirty)el('apply').click();};
+el('cancel').onclick=()=>{clearDraft();if(current)draw(current);range.focus();};
+el('apply').onclick=()=>{clearTimeout(previewTimer);if(!connection||!current)return;const c=connection;el('toast').textContent='';range.focus();void saveEffective(c,current,{selection:{kind:'custom',brightness:engineBrightness(Number(range.value))}}).then(()=>{dirty=false;c.preview('commit-preview');el('draft-actions').hidden=true;el('draft').textContent='';}).catch(e=>{clearDraft();if(current)draw(current);report(e);});};
 document.querySelectorAll<HTMLInputElement>('input[name=mode]').forEach(r=>r.onchange=()=>{
- if(!connection||!current)return;clearDraft();el('toast').textContent='적용 중';void saveEffective(connection,current,{mode:r.value as Snapshot['mode']}).then(()=>{el('toast').textContent='';}).catch(e=>{if(current)draw(current);report(e);});
+ if(!connection||!current)return;clearDraft();el('toast').textContent='';void saveEffective(connection,current,{mode:r.value as Mode}).catch(e=>{if(current)draw(current);report(e);});
 });
 el('primary').onclick=()=>{
  if(!url)return;
@@ -52,7 +64,7 @@ void(async()=>{
  [tab]=await chrome.tabs.query({active:true,currentWindow:true});const runtime=await request({type:'dark:runtime'});
  try{url=new URL(tab?.url??'');}catch{draw({state:'UNSUPPORTED',paused:runtime.paused} as Snapshot);return;}
  el('host').textContent=url.hostname;el('host').title=url.hostname;
- if(!['http:','https:'].includes(url.protocol)){draw({state:'UNSUPPORTED',paused:runtime.paused} as Snapshot);return;}
+ if(!['http:','https:'].includes(url.protocol)){el('host').textContent='Dark';el('host').title='';draw({state:'UNSUPPORTED',paused:runtime.paused} as Snapshot);return;}
  allowed=await chrome.permissions.contains({origins:[url.origin+'/*']});
  if(allowed)await connect();else draw({state:'PERMISSION_REQUIRED',reasonCode:'PERMISSION_REQUIRED',mode:'auto',paused:runtime.paused} as Snapshot);
 })().catch(failure);

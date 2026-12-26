@@ -1,1 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title"><title id="title">Dark — 눈을 감은 얼굴, 변환 OFF</title><path d="M64 99v18" stroke="#f2f3f6" stroke-width="18"/><path d="M64 99v18" stroke="#17202d" stroke-width="10"/><ellipse cx="64" cy="57" rx="49" ry="46" fill="#a3aab5" stroke="#f2f3f6" stroke-width="10"/><ellipse cx="64" cy="57" rx="49" ry="46" fill="none" stroke="#17202d" stroke-width="6"/><path d="M35 53q9 10 18 0m22 0q9 10 18 0M57 79h14" fill="none" stroke="#17202d" stroke-width="6" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="원본 또는 중지">
+<circle cx="64" cy="64" r="62" fill="#17202d"/><circle cx="64" cy="64" r="56" fill="#f2f3f6"/>
+<circle cx="64" cy="64" r="48" fill="#a3aab5"/><path d="M32 56h64v16H32z" fill="#17202d"/>
+</svg>

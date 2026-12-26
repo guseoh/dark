@@ -19,7 +19,7 @@
 | 전체 일시 중지 | 허용 사이트 전체에 적용. worker 종료 동안 유지, 브라우저 재시작·확장 갱신 시 해제 |
 | 설정 백업 | JSON 내보내기·병합/교체·미리보기·직전 가져오기 취소 |
 | 진단 | 판정 이유·검사 횟수·측정 시간. 필요할 때 로컬 파일로 저장 |
-| 작은 팝업 | 280px, 텍스트 모드 선택·슬라이더 중심. 자세히 제거, 상세 기능은 전체 설정 탭으로 이동 |
+| 작은 팝업 | 280px, 모드 선택과 현재 모드 설명·슬라이더 중심. 자세히 제거, 상세 기능은 전체 설정 탭으로 이동 |
 | 현재 적용 규칙 | 실제 동작, 선택 정책의 경로/호스트 출처, 밝기 상속 출처를 구분해 설명 |
 | 시스템 테마 연동 | 선택한 경우 Chrome의 다크 선호일 때만 변환 정책 실행. 기본은 항상 사용 |
 | 감지·재연결 보완 | 불확실한 초기 감지 추가 검사 최대 2회, 문서 연결 시도 최대 3회, 오래된 문서 쓰기 차단 |
@@ -66,6 +66,7 @@ npx playwright install chromium
 npm run test:browser
 npm run test:variables
 npm run test:fixes
+npm run test:popup
 node tests/acceptance.mjs
 npm run test:v5
 npm run test:v3:worker
