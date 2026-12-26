@@ -30,6 +30,15 @@ async function start(){
  function publish(next=state){state=next;stateVersion++;const s=snapshot();for(const p of ports){try{p.postMessage(s);}catch{ports.delete(p);}}void send({type:'dark:published',snapshot:s}).catch(()=>{});}
  function cancelPreview(){previewOwner=undefined;if(engine?.active())engine.apply(value);}
  function measure(){const start=performance.now(),result=diagnose();metrics.checks++;metrics.lastCheckMs=performance.now()-start;event('diagnose',metrics.lastCheckMs);return result;}
+ // Confirm that a converted page is still light without removing the conversion.
+ // Any other answer falls back to the full check against the restored original.
+ async function stillLight(id:number){
+  for(let reading=0;reading<2;reading++){
+   if(reading)await sleep(150);
+   if(id!==generation||stopped||!engine?.active()||engine.withOriginal(measure).theme!=='LIGHT')return false;
+  }
+  return true;
+ }
  async function run(){
   if(running||stopped||!pending)return;clearTimeout(retryTimer);running=true;pending=false;urgent=false;firstPending=0;lastStart=Date.now();const id=generation;
   try{
@@ -38,6 +47,10 @@ async function start(){
    }
    if(protectedState&&setting==='auto'){publish({state:'PRESERVED',reason:'반복 변환 감지. 다시 검사해 주세요.',reasonCode:'OSCILLATION'});return;}
    let theme=cache??'UNKNOWN',detail:ReasonCode='LOW_SAMPLES';
+   if(setting==='auto'&&!cache&&engine?.active()){
+    if(await stillLight(id)){theme=cache='LIGHT';warning='';}
+    if(id!==generation||stopped)return;
+   }
    if(setting==='auto'&&!cache){
     publish({state:'CHECKING',reason:'원본 테마 검사 중',reasonCode:'CHECKING'});engine?.remove();await sleep(32);
     if(id!==generation||stopped)return;
@@ -87,7 +100,7 @@ async function start(){
   }catch(e){if(epoch===settingsEpoch&&!stopped){initialized=false;cache=undefined;generation++;pending=false;cancelPreview();engine?.remove();publish({state:'ERROR',reason:String(e),reasonCode:'ERROR'});}}
  }
  function navigate(){if(lastURL!==location.href){lastURL=location.href;cache=undefined;retryCount=0;clearTimeout(retryTimer);guard.reset();cancelPreview();void readSettings().then(()=>schedule());}}
- function systemChanged(){const next=media?.matches??null;if(next===systemDark)return;systemDark=next;if(activation==='system'){cache=undefined;cancelPreview();schedule(systemDark!==true);}else publish();}
+ function systemChanged(){const next=media?.matches??null;if(next===systemDark)return;systemDark=next;if(activation==='system'){cache=undefined;cancelPreview();schedule(systemDark!==true);}else{publish();if(setting==='auto'){retryCount=0;schedule(false,true);}}}
  function visibility(){if(!document.hidden){systemChanged();navigate();if(pending)arm();}}
  function sheetLoaded(e:Event){if(e.target instanceof Element&&e.target.matches('link[rel=stylesheet]:not(.darkreader)'))schedule(false,true);}
  const observer=new MutationObserver(records=>{

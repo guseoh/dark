@@ -2,9 +2,23 @@ import {chatgptHint} from './adapters/chatgpt';
 import {classify,luminance,type Theme,type ReasonCode} from './policy';
 let surfaces=new WeakSet<Element>();
 export function themeSurface(element:Element){return surfaces.has(element);}
+// Chrome keeps modern color spaces in computed styles, so let its own canvas convert them to sRGB.
+const MODERN_COLOR=/^(?:oklch|oklab|lch|lab|color)\([^()]+\)$/;
+const converted=new Map<string,number[]|null>();let converter:CanvasRenderingContext2D|null|undefined;
+function modernColor(color:string):number[]|null {
+ const known=converted.get(color);if(known!==undefined)return known;
+ if(converter===undefined){const canvas=document.createElement('canvas');canvas.width=canvas.height=1;converter=canvas.getContext('2d',{willReadFrequently:true});}
+ let result:number[]|null=null;
+ if(converter&&CSS.supports('color',color)){
+  converter.clearRect(0,0,1,1);converter.fillStyle=color;converter.fillRect(0,0,1,1);
+  const [r,g,b,a]=converter.getImageData(0,0,1,1).data;result=[r,g,b,a/255];
+ }
+ if(converted.size>=500)converted.clear();
+ converted.set(color,result);return result;
+}
 function rgba(color:string):number[]|null {
  const match=color.match(/^rgba?\(([^)]+)\)$/);
- if(!match) return null;
+ if(!match) return MODERN_COLOR.test(color)?modernColor(color):null;
  const values=match[1].split(',').map(Number);
  return values.length>=3 && values.every(Number.isFinite)?[...values.slice(0,3),values[3]??1]:null;
 }
@@ -19,11 +33,11 @@ function background(element:Element,styles:WeakMap<Element,Style>,canvas:()=>num
   if(css.filter!=='none'||css.mixBlendMode!=='normal'||Number(css.opacity)<1) return null;
   let color=rgba(css.backgroundColor);
   if(css.backgroundImage!=='none') {
-   // Computed opaque RGB gradients can be measured without interpreting photos.
-   // Be conservative about multiple layers, alpha stops and non-RGB color spaces.
+   // Computed opaque gradients can be measured without interpreting photos.
+   // Be conservative about multiple layers and alpha stops.
    const image=css.backgroundImage;
    if(!/^(linear|radial)-gradient\(/.test(image) || /url\(|\),\s*(?:linear|radial|repeating)-gradient\(/.test(image)) return null;
-   const stops=(image.match(/rgba?\([^)]+\)/g)??[]).map(rgba);
+   const stops=(image.match(/(?:rgba?|oklch|oklab|lch|lab|color)\([^()]+\)/g)??[]).map(rgba);
    if(stops.length<2 || stops.some(stop=>!stop || stop[3]!==1)) return null;
    color=[0,1,2].map(index=>stops.reduce((sum,stop)=>sum+stop![index],0)/stops.length);
    color.push(1);
