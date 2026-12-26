@@ -27,7 +27,14 @@ try{
  const metrics=JSON.parse(result.result.value);
  // Chrome may reserve an extra scrollbar gutter around the 280px content.
  if(metrics.viewport<280||metrics.viewport>300||metrics.body!==280||metrics.root!==280||metrics.scrollWidth>metrics.viewport)throw Error('Incorrect native popup dimensions: '+JSON.stringify(metrics));
- const shot=await send('Page.captureScreenshot',{format:'png'});
+ // Chromium sometimes has no popup frame to capture yet. Retry only that error.
+ async function capture(){
+  for(let attempt=1;;attempt++){
+   try{return await send('Page.captureScreenshot',{format:'png'});}
+   catch(error){if(attempt===5||!error.message.includes('Unable to capture screenshot'))throw error;console.log('Capture retry '+attempt);await new Promise(resolve=>setTimeout(resolve,250));}
+  }
+ }
+ const shot=await capture();
  const out='work/popup-size/';
  await mkdir(out,{recursive:true});
  await writeFile(out+'popup-width-fixed.png',Buffer.from(shot.data,'base64'));

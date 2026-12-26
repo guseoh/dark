@@ -43,6 +43,15 @@ export function apply(profile:Profile|number = 'standard') {
  enable({brightness:value,contrast:100,sepia:0},{ignoreCSSUrl:[],invert:[],css:'',ignoreInlineStyle:[],ignoreImageAnalysis:['img','video'],disableStyleSheetsProxy:true});
 }
 export function remove() {epoch++;for(const c of requests)c.abort();requests.clear();missing.clear();resourceFailed=false;if(isEnabled()) disable();}
+// Read the page's own colors in one synchronous step, so the original is never painted.
+export function withOriginal<T>(read:()=>T):T {
+ const sheets=[...document.querySelectorAll<HTMLStyleElement>('style.darkreader')].map(style=>style.sheet).filter((sheet):sheet is CSSStyleSheet=>!!sheet&&!sheet.disabled);
+ const running=new Set(document.getAnimations());
+ // Toggling styles starts color transitions. Cancel only those, not the page's own animations.
+ const settleStyles=()=>{for(const animation of document.getAnimations())if(animation instanceof CSSTransition&&!running.has(animation))animation.cancel();};
+ try{for(const sheet of sheets)sheet.disabled=true;settleStyles();return read();}
+ finally{for(const sheet of sheets)sheet.disabled=false;settleStyles();}
+}
 export function failed() {return resourceFailed;}
 export function active() {return isEnabled();}
 export function restored() {return !document.querySelector('style.darkreader');}

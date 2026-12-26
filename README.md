@@ -65,6 +65,7 @@ npm test
 npx playwright install chromium
 npm run test:browser
 npm run test:variables
+npm run test:fixes
 node tests/acceptance.mjs
 npm run test:v5
 npm run test:v3:worker

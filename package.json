@@ -15,7 +15,8 @@
     "test:performance": "node tests/performance.mjs",
     "package": "node scripts/package.mjs",
     "test:v5": "node tests/v5.mjs",
-    "test:variables": "node tests/variables.mjs"
+    "test:variables": "node tests/variables.mjs",
+    "test:fixes": "node tests/fixes.mjs"
   },
   "dependencies": {
     "darkreader": "4.9.133"
