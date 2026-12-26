@@ -1,6 +1,6 @@
 import './resources';
 import {mode,profile,siteModes} from './policy';
-import {settingKey,profileKey} from './settings';
+import {settingKey,profileKey,lightHintKey,LIGHT_HINT,PAUSED_HINT} from './settings';
 import {presentation,type Snapshot} from './presentation';
 import {host,selection,presets,rule,rules,ruleKey,settingsSnapshot,settingsRevision,exportBackup,importBackup,replacement,mergeSettings,activationMode,type Data,type Selection} from './preferences';
 declare const __BUILD_REVISION__:string;
@@ -10,10 +10,20 @@ async function sync(){
  const {origins=[]}=await chrome.permissions.getAll();
  const matches=origins.filter(origin=>/^https?:\/\//.test(origin)).sort();
  const current=(await chrome.scripting.getRegisteredContentScripts()).find(script=>script.id==='dark-sites');
- if(JSON.stringify(current?.matches?.slice().sort()??[])===JSON.stringify(matches))return;
+ const runAt='document_start' as const;
+ if(JSON.stringify(current?.matches?.slice().sort()??[])===JSON.stringify(matches)&&(!current||current.runAt===runAt))return;
  if(!matches.length){if(current)await chrome.scripting.unregisterContentScripts({ids:['dark-sites']});return;}
- const script={id:'dark-sites',matches,js:['content.js'],runAt:'document_idle' as const,allFrames:false,persistAcrossSessions:true};
+ const script={id:'dark-sites',matches,js:['content.js'],runAt,allFrames:false,persistAcrossSessions:true};
  if(current)await chrome.scripting.updateContentScripts([script]);else await chrome.scripting.registerContentScripts([script]);
+}
+async function syncPausedHint(){if(await paused())await chrome.storage.local.set({[PAUSED_HINT]:true});else await chrome.storage.local.remove(PAUSED_HINT);}
+async function forgetRevokedHints(){
+ const keys=Object.keys(await chrome.storage.local.get(null)).filter(key=>key.startsWith(LIGHT_HINT)),revoked:string[]=[];
+ for(const key of keys){
+  const name=key.slice(key.indexOf(':',LIGHT_HINT.length)+1),allowed=await Promise.all(['http','https'].map(scheme=>chrome.permissions.contains({origins:[scheme+'://'+name+'/*']}).catch(()=>false)));
+  if(!allowed.includes(true))revoked.push(key);
+ }
+ if(revoked.length)await chrome.storage.local.remove(revoked);
 }
 function reconcile(){registration=registration.catch(()=>{}).then(sync);return registration;}
 async function broadcast(type:string){
@@ -41,9 +51,9 @@ async function refreshIcon(tabId:number){
   await icon(tabId,{state,reason:'',reasonCode:'CONNECTION_LOST'});
  }
 }
-for(const event of [chrome.runtime.onInstalled,chrome.runtime.onStartup])event.addListener(()=>{void reconcile().catch(console.error);});
+for(const event of [chrome.runtime.onInstalled,chrome.runtime.onStartup])event.addListener(()=>{void syncPausedHint().catch(console.error);void reconcile().catch(console.error);});
 chrome.permissions.onAdded.addListener(()=>{void reconcile().then(async()=>{const tabs=await chrome.tabs.query({});await Promise.allSettled(tabs.filter(t=>t.id!==undefined&&t.url?.startsWith('http')).map(t=>activateTab(t.id!)));}).catch(console.error);});
-chrome.permissions.onRemoved.addListener(()=>{void reconcile().catch(console.error);void broadcast('dark:permission-check').catch(console.error);void chrome.tabs.query({}).then(tabs=>Promise.allSettled(tabs.filter(t=>t.id!==undefined).map(t=>refreshIcon(t.id!))));});
+chrome.permissions.onRemoved.addListener(()=>{void forgetRevokedHints().catch(console.error);void reconcile().catch(console.error);void broadcast('dark:permission-check').catch(console.error);void chrome.tabs.query({}).then(tabs=>Promise.allSettled(tabs.filter(t=>t.id!==undefined).map(t=>refreshIcon(t.id!))));});
 chrome.tabs.onActivated.addListener(info=>{void refreshIcon(info.tabId).catch(()=>{});});
 chrome.tabs.onUpdated.addListener((tabId,change)=>{
  if(change.status==='loading')void icon(tabId,{state:'CHECKING',reason:'',reasonCode:'CHECKING'});
@@ -148,7 +158,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(message.type==='dark:runtime')return {paused:await paused()};
   if(message.type==='dark:pause'){
    if(typeof message.paused!=='boolean')throw Error('잘못된 일시 중지 값');
-   return serial(async()=>{await chrome.storage.session.set({paused:message.paused});await broadcast('dark:session');return {ok:true,paused:message.paused};});
+   return serial(async()=>{await chrome.storage.session.set({paused:message.paused});await syncPausedHint();await broadcast('dark:session');return {ok:true,paused:message.paused};});
   }
   if(message.type==='dark:save'||message.type==='dark:reset'){
    const keyHost=host(message.host);
@@ -158,7 +168,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
      // Drop the legacy entry first, so removing the current keys cannot bring it back.
      const legacy={...siteModes(d.siteModes)};delete legacy[keyHost];
      await chrome.storage.local.set({schemaVersion:4,siteModes:legacy});
-     await chrome.storage.local.remove([settingKey(keyHost),profileKey(keyHost),'pathRules:'+keyHost]);
+     await chrome.storage.local.remove([settingKey(keyHost),profileKey(keyHost),'pathRules:'+keyHost,lightHintKey(keyHost,true),lightHintKey(keyHost,false)]);
     }else{
      const values:Record<string,unknown>={schemaVersion:4};
      if(message.mode!==undefined){if(!['auto','preserve','force'].includes(message.mode))throw Error('잘못된 모드');values[settingKey(keyHost)]=mode(message.mode);}
