@@ -99,7 +99,8 @@ async function start(){
    if(unchanged){if(metadataChanged)publish();return;}reset();
   }catch(e){if(epoch===settingsEpoch&&!stopped){initialized=false;cache=undefined;generation++;pending=false;cancelPreview();engine?.remove();publish({state:'ERROR',reason:String(e),reasonCode:'ERROR'});}}
  }
- function navigate(){if(lastURL!==location.href){lastURL=location.href;cache=undefined;retryCount=0;clearTimeout(retryTimer);guard.reset();cancelPreview();void readSettings().then(()=>schedule());}}
+ // Oscillation protection belongs to one path. Hash and query changes must not lift it.
+ function navigate(){if(lastURL!==location.href){if(new URL(lastURL).pathname!==location.pathname)protectedState=false;lastURL=location.href;cache=undefined;retryCount=0;clearTimeout(retryTimer);guard.reset();cancelPreview();void readSettings().then(()=>schedule());}}
  function systemChanged(){const next=media?.matches??null;if(next===systemDark)return;systemDark=next;if(activation==='system'){cache=undefined;cancelPreview();schedule(systemDark!==true);}else{publish();if(setting==='auto'){retryCount=0;schedule(false,true);}}}
  function visibility(){if(!document.hidden){systemChanged();navigate();if(pending)arm();}}
  function sheetLoaded(e:Event){if(e.target instanceof Element&&e.target.matches('link[rel=stylesheet]:not(.darkreader)'))schedule(false,true);}
@@ -117,7 +118,7 @@ async function start(){
   }
   if(meaningful){cancelPreview();navigate();schedule(themeHint()==='DARK',true);}
  });
- function watch(){observer.observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme','data-color-mode','data-color-scheme','href','media','disabled'],characterData:true,childList:true,subtree:true});for(const e of ['popstate','hashchange','pageshow'])addEventListener(e,navigate);document.addEventListener('visibilitychange',visibility);document.addEventListener('load',sheetLoaded,true);media?.addEventListener('change',systemChanged);}
+ function watch(){observer.observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme','data-color-mode','data-color-scheme','data-bs-theme','href','media','disabled'],characterData:true,childList:true,subtree:true});for(const e of ['popstate','hashchange','pageshow'])addEventListener(e,navigate);document.addEventListener('visibilitychange',visibility);document.addEventListener('load',sheetLoaded,true);media?.addEventListener('change',systemChanged);}
  function stop(){stopped=true;generation++;settingsEpoch++;pending=false;clearTimeout(timer);clearTimeout(retryTimer);observer.disconnect();for(const e of ['popstate','hashchange','pageshow'])removeEventListener(e,navigate);document.removeEventListener('visibilitychange',visibility);document.removeEventListener('load',sheetLoaded,true);media?.removeEventListener('change',systemChanged);previewOwner=undefined;diagnosticOwner=undefined;diagnostic=false;engine?.remove();warning='';publish({state:'UNAVAILABLE',reason:'사이트 권한 해제',reasonCode:'PERMISSION_REQUIRED'});}
  async function readRuntime(resume=false){
   const epoch=++permissionEpoch;

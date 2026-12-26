@@ -55,7 +55,7 @@ function background(element:Element,styles:WeakMap<Element,Style>,canvas:()=>num
 export function themeHint():Theme {
  const root=document.documentElement;
  const verified=chatgptHint(location.hostname,root);if(verified!=='UNKNOWN')return verified;
- const value=root.getAttribute('data-theme')??root.getAttribute('data-color-mode')??root.getAttribute('data-color-scheme');
+ const value=root.getAttribute('data-theme')??root.getAttribute('data-color-mode')??root.getAttribute('data-color-scheme')??root.getAttribute('data-bs-theme');
  if(value==='dark'||root.classList.contains('dark')) return 'DARK';
  if(value==='light'||root.classList.contains('light')) return 'LIGHT';
  return 'UNKNOWN';

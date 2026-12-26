@@ -37,7 +37,8 @@ async function render(){
  if(currentSnapshot&&!currentDirty)drawCurrent(currentSnapshot);
 }
 search.oninput=()=>{void render().catch(report);};defaults.onchange=()=>{try{const s=pick(defaults.value,selection(data.defaultProfile,false));void send({type:'dark:default-profile',selection:s}).then(()=>report('기본 프리셋을 저장했습니다.')).catch(report);}catch(e){report(e);void render();}};
-el('preset-create').onclick=()=>{const name=prompt('프리셋 이름 (1~30자)');if(!name)return;const n=prompt('밝기 80~130 (%)','100');if(n===null)return;void send({type:'dark:preset-save',preset:{id:crypto.randomUUID(),name,brightness:engineBrightness(Number(n))}}).catch(report);};
+async function createPreset(){const name=prompt('프리셋 이름 (1~30자)');if(!name)return;const n=prompt('밝기 80~130 (%)','100');if(n===null)return;await send({type:'dark:preset-save',preset:{id:crypto.randomUUID(),name,brightness:engineBrightness(Number(n))}});}
+el('preset-create').onclick=()=>{void createPreset().catch(report);};
 document.querySelectorAll<HTMLButtonElement>('[data-panel]').forEach(b=>b.onclick=()=>showPanel(b.dataset.panel!));
 el('export').onclick=()=>{void send({type:'dark:backup-export'}).then(r=>{const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(r.backup,null,2)],{type:'application/json'}));a.href=url;a.download='dark-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}).catch(report);};
 function invalidate(){importRevision='';el<HTMLButtonElement>('confirm-import').disabled=true;el('import-summary').textContent='';}

@@ -1,4 +1,4 @@
-// Regressions: modern colors, OS theme changes, flash-free rechecks and settings edits.
+// Regressions: modern colors, theme changes, flash-free rechecks, oscillation and settings edits.
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
 import {mkdtemp,cp,readFile,writeFile,rm} from 'node:fs/promises';
@@ -21,6 +21,7 @@ const styles={
  '/oklch-dark':'html,body{background:oklch(0.15 0.02 264);color:oklch(0.96 0.003 264)}',
  '/oklch-translucent':'body{background:oklch(0 0 0 / 0.5);color:oklch(1 0 0)}',
  '/transition':'body,p{transition:background-color .4s,color .4s}#box{width:100px;transition:width 1.2s linear}#box.wide{width:300px}',
+ '/bootstrap':'[data-bs-theme=dark] body{background:#111;color:#eee}',
  '/system':'@media(prefers-color-scheme:dark){html,body{background:#111;color:#eee}}'
 };
 const server=createServer((request,response)=>{
@@ -115,11 +116,28 @@ try{
   await page.evaluate(()=>{document.body.className='night';});await wait(page,'NATIVE_DARK');
   assert.equal(await page.locator('style.darkreader').count(),0);
  });
+ await record('Bootstrap theme switch is followed both ways',async()=>{
+  const page=await open('/bootstrap');await wait(page,'APPLIED');
+  await page.evaluate(()=>{document.documentElement.dataset.bsTheme='dark';});await wait(page,'NATIVE_DARK');
+  assert.equal(await page.locator('style.darkreader').count(),0);
+  await page.evaluate(()=>{document.documentElement.dataset.bsTheme='light';});await wait(page,'APPLIED');
+ });
+ await record('oscillation protection survives a hash change and ends on a new path',async()=>{
+  const page=await open('/plain');await wait(page,'APPLIED');let current;
+  for(let i=0;i<8&&current?.reasonCode!=='OSCILLATION';i++){
+   const night=i%2===0;await page.evaluate(night=>{document.body.className=night?'night':'';},night);
+   for(let n=0;n<60;n++){current=await state(page);if(current.reasonCode==='OSCILLATION'||current.state===(night?'NATIVE_DARK':'APPLIED'))break;await page.waitForTimeout(50);}
+  }
+  assert.equal(current.reasonCode,'OSCILLATION');
+  await page.evaluate(()=>{document.body.className='';location.hash='section';});await page.waitForTimeout(1600);
+  assert.equal((await state(page)).reasonCode,'OSCILLATION');
+  await page.evaluate(()=>history.pushState({},'','/calm'));await wait(page,'APPLIED');
+ });
 
  const custom={kind:'custom',brightness:100},rule={origin:'https://example.com',path:'/docs',match:'prefix',mode:'auto',selection:custom};
  await save({schemaVersion:4,'siteMode:example.com':'auto','siteProfile:example.com':custom,'pathRules:example.com':[rule]});
- const options=await context.newPage(),dialogs=[],errors=[];
- options.on('dialog',dialog=>{dialogs.push(dialog.type());void dialog.dismiss();});options.on('pageerror',error=>errors.push(error.message));
+ const options=await context.newPage(),dialogs=[],errors=[],answers=[];
+ options.on('dialog',dialog=>{dialogs.push(dialog.type());const answer=answers.shift();void(answer===undefined?dialog.dismiss():dialog.accept(answer===true?undefined:answer));});options.on('pageerror',error=>errors.push(error.message));
  await options.goto(worker.url().replace('background.js','options.html'));
  const site=options.locator('[data-host="example.com"] > .site-controls:not([data-rule-key]) select'),path_=options.locator('[data-rule-key] select');
  await record('site mode change keeps custom brightness and asks nothing',async()=>{
@@ -134,6 +152,22 @@ try{
   await save({'siteProfile:example.com':{kind:'builtin',id:'soft'},'pathRules:example.com':[{...rule,selection:{kind:'builtin',id:'soft'}}]});await options.waitForTimeout(300);
   for(const select of [site.nth(1),path_.nth(1)]){dialogs.length=0;await select.selectOption('custom');await options.waitForTimeout(300);assert.deepEqual(dialogs,['prompt']);assert.equal(await select.inputValue(),'soft');}
   assert.deepEqual(errors,[]);
+ });
+ await record('reset removes the site from storage, the list and the backup',async()=>{
+  await save({siteModes:{'example.com':'force','other.example':'preserve'},'siteMode:kept.example':'force'});await options.waitForTimeout(300);
+  answers.push(true);await options.locator('[data-host="example.com"]').getByRole('button',{name:'기본값으로'}).click();
+  await options.locator('[data-host="example.com"]').waitFor({state:'detached',timeout:3000});
+  const all=await worker.evaluate(()=>chrome.storage.local.get(null));
+  assert.deepEqual(Object.keys(all).filter(key=>key.endsWith(':example.com')),[]);assert.deepEqual(all.siteModes,{'other.example':'preserve'});assert.equal(all['siteMode:kept.example'],'force');
+  assert.equal(await options.locator('[data-host="kept.example"]').count(),1);assert.equal(await options.locator('[data-host="other.example"]').count(),1);
+  const backup=await options.evaluate(async()=>(await chrome.runtime.sendMessage({type:'dark:backup-export'})).backup);
+  assert.deepEqual(backup.sites.map(site=>site.host),['127.0.0.1','kept.example','other.example']);
+ });
+ await record('invalid preset brightness is explained and nothing is saved',async()=>{
+  await options.click('[data-panel=presets-panel]');errors.length=0;answers.push('새 프리셋','999');await options.click('#preset-create');
+  await options.locator('#feedback').filter({hasText:'80~130'}).waitFor({timeout:3000});
+  assert.deepEqual(errors,[]);assert.equal((await stored('customPresets'))?.length??0,0);
+  answers.push('새 프리셋','110');await options.click('#preset-create');await options.locator('#presets-list').filter({hasText:'새 프리셋 · 110%'}).waitFor({timeout:3000});
  });
 }finally{
  await context?.close();server.close();

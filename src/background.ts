@@ -1,5 +1,5 @@
 import './resources';
-import {mode,profile} from './policy';
+import {mode,profile,siteModes} from './policy';
 import {settingKey,profileKey} from './settings';
 import {presentation,type Snapshot} from './presentation';
 import {host,selection,presets,rule,rules,ruleKey,settingsSnapshot,settingsRevision,exportBackup,importBackup,replacement,mergeSettings,activationMode,type Data,type Selection} from './preferences';
@@ -155,8 +155,10 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
    return serial(async()=>{
     const d=await data();
     if(message.type==='dark:reset'){
-     // Canonical defaults shadow the legacy map, including after reload.
-     await chrome.storage.local.set({schemaVersion:4,[settingKey(keyHost)]:'auto',[profileKey(keyHost)]:null,['pathRules:'+keyHost]:[]});
+     // Drop the legacy entry first, so removing the current keys cannot bring it back.
+     const legacy={...siteModes(d.siteModes)};delete legacy[keyHost];
+     await chrome.storage.local.set({schemaVersion:4,siteModes:legacy});
+     await chrome.storage.local.remove([settingKey(keyHost),profileKey(keyHost),'pathRules:'+keyHost]);
     }else{
      const values:Record<string,unknown>={schemaVersion:4};
      if(message.mode!==undefined){if(!['auto','preserve','force'].includes(message.mode))throw Error('잘못된 모드');values[settingKey(keyHost)]=mode(message.mode);}
