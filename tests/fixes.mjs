@@ -1,4 +1,4 @@
-// Regressions: modern colors, theme changes, flash-free rechecks, oscillation and settings edits.
+// Regressions: modern colors, theme changes, flash-free loading and rechecks, oscillation and settings edits.
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
 import {mkdtemp,cp,readFile,writeFile,rm} from 'node:fs/promises';
@@ -24,10 +24,13 @@ const styles={
  '/bootstrap':'[data-bs-theme=dark] body{background:#111;color:#eee}',
  '/system':'@media(prefers-color-scheme:dark){html,body{background:#111;color:#eee}}'
 };
-const server=createServer((request,response)=>{
+const server=createServer(async(request,response)=>{
  response.setHeader('Content-Type','text/html;charset=utf-8');
  const inline=request.url==='/inline'?' style="background-color:#ffffff;color:#111111"':'';
- response.end('<!doctype html><style>'+base+(styles[request.url]??'')+'</style><body'+inline+'><main><h1>Fixture title</h1><p>First paragraph</p><p>Second paragraph</p><p>Third paragraph</p><div id="box"></div></main>');
+ response.write('<!doctype html><style>'+base+(styles[request.url]??'')+'</style><body'+inline+'><main><h1>Fixture title</h1><p>First paragraph</p>'+' '.repeat(2000));
+ // Keep the document in its loading state long enough to inspect it.
+ if(request.url==='/streamed')await new Promise(resolve=>setTimeout(resolve,1500));
+ response.end('<p>Second paragraph</p><p>Third paragraph</p><div id="box"></div></main>');
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
@@ -51,7 +54,9 @@ async function wait(page,expected,predicate=()=>true){
  }
  throw Error('Expected '+expected+', got '+current?.state+' '+current?.reasonCode);
 }
-async function open(url,colorScheme='light'){
+const lightHint='lightHint:light:127.0.0.1',darkHint='lightHint:dark:127.0.0.1';
+async function open(url,colorScheme='light',{hints=false,waitUntil='load'}={}){
+ if(!hints)await worker.evaluate(keys=>chrome.storage.local.remove(keys),[lightHint,darkHint]);
  const page=await context.newPage();opened.add(page);await page.emulateMedia({colorScheme});
  // Record every painted body color.
  await page.addInitScript(()=>{
@@ -59,7 +64,7 @@ async function open(url,colorScheme='light'){
   const sample=()=>{if(document.body){const color=getComputedStyle(document.body).backgroundColor;if(color!==window.painted.at(-1))window.painted.push(color);}requestAnimationFrame(sample);};
   requestAnimationFrame(sample);
  });
- await page.goto(origin+url);await page.bringToFront();return page;
+ await page.goto(origin+url,{waitUntil});await page.bringToFront();return page;
 }
 const stored=key=>worker.evaluate(async key=>(await chrome.storage.local.get(key))[key],key);
 const save=values=>worker.evaluate(values=>chrome.storage.local.set(values),values);
@@ -132,6 +137,47 @@ try{
   await page.evaluate(()=>{document.body.className='';location.hash='section';});await page.waitForTimeout(1600);
   assert.equal((await state(page)).reasonCode,'OSCILLATION');
   await page.evaluate(()=>history.pushState({},'','/calm'));await wait(page,'APPLIED');
+ });
+
+ // Reports what the user sees while the document is still arriving.
+ const whileLoading=async page=>{await page.waitForTimeout(500);return page.evaluate(()=>({state:document.readyState,color:getComputedStyle(document.body).backgroundColor,styles:document.querySelectorAll('style.darkreader').length}));};
+ const white='rgb(255, 255, 255)';
+ await record('first visit waits for the check, the next one is dark while loading',async()=>{
+  const first=await open('/streamed','light',{waitUntil:'commit'}),before=await whileLoading(first);
+  assert.deepEqual(before,{state:'loading',color:white,styles:0});await wait(first,'APPLIED');assert.equal(await stored(lightHint),true);await first.close();
+  const page=await open('/streamed','light',{hints:true,waitUntil:'commit'}),early=await whileLoading(page);
+  assert.equal(early.state,'loading');assert.notEqual(early.color,white);
+  const checked=await wait(page,'APPLIED',s=>s.metrics.checks>=2);assert.equal(checked.metrics.applies,1);
+  assert.ok((await page.evaluate(()=>window.painted)).lastIndexOf(white)<=0);
+ });
+ await record('wrong light hint is undone and forgotten',async()=>{
+  await save({[lightHint]:true});const page=await open('/oklch-dark','light',{hints:true});await wait(page,'NATIVE_DARK');
+  assert.equal(await page.locator('style.darkreader').count(),0);assert.equal(await stored(lightHint),undefined);
+ });
+ await record('light hints are kept per OS theme',async()=>{
+  const light=await open('/system','light');await wait(light,'APPLIED');await light.close();
+  const dark=await open('/system','dark',{hints:true});await wait(dark,'NATIVE_DARK');
+  assert.equal(await stored(lightHint),true);assert.equal(await stored(darkHint),undefined);
+ });
+ await record('forced site is dark while loading on the first visit',async()=>{
+  await save({'siteMode:127.0.0.1':'force'});const page=await open('/streamed','light',{waitUntil:'commit'}),early=await whileLoading(page);
+  await save({'siteMode:127.0.0.1':'auto'});assert.equal(early.state,'loading');assert.notEqual(early.color,white);await wait(page,'APPLIED',s=>s.mode==='auto');
+ });
+ await record('session pause blocks early conversion',async()=>{
+  const settings=await context.newPage();opened.add(settings);await settings.goto(worker.url().replace('background.js','options.html'));
+  const pause=paused=>settings.evaluate(paused=>chrome.runtime.sendMessage({type:'dark:pause',paused}),paused);
+  await pause(true);await save({[lightHint]:true,'siteMode:127.0.0.1':'force'});
+  const page=await open('/streamed','light',{hints:true,waitUntil:'commit'}),early=await whileLoading(page);
+  await save({'siteMode:127.0.0.1':'auto'});await wait(page,'PAUSED');const painted=await page.evaluate(()=>window.painted);
+  await pause(false);assert.deepEqual(early,{state:'loading',color:white,styles:0});assert.deepEqual(painted,[white]);
+  assert.equal(await stored('pausedHint'),undefined);await wait(page,'APPLIED');
+ });
+ await record('hints stay out of the backup and an outdated registration is replaced',async()=>{
+  const settings=await context.newPage();opened.add(settings);await settings.goto(worker.url().replace('background.js','options.html'));await save({[lightHint]:true});
+  const {backup}=await settings.evaluate(()=>chrome.runtime.sendMessage({type:'dark:backup-export'}));assert.ok(!JSON.stringify(backup).includes('Hint'));
+  const runAt=()=>worker.evaluate(async()=>(await chrome.scripting.getRegisteredContentScripts())[0].runAt);
+  await worker.evaluate(async()=>{await chrome.scripting.updateContentScripts([{id:'dark-sites',runAt:'document_idle'}]);chrome.runtime.onStartup.dispatch();});
+  for(let i=0;i<30&&await runAt()!=='document_start';i++)await settings.waitForTimeout(100);assert.equal(await runAt(),'document_start');
  });
 
  const custom={kind:'custom',brightness:100},rule={origin:'https://example.com',path:'/docs',match:'prefix',mode:'auto',selection:custom};

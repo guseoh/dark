@@ -1,5 +1,6 @@
 import {mode,siteModes} from './policy';
 import {selection,presets,rules,ruleKey,resolve,type Selection,type Data,type Rule} from './preferences';
+import {isHint} from './settings';
 import {displayBrightness,engineBrightness} from './brightness';
 import {DocumentConnection} from './connection';
 import {presentation,type Snapshot} from './presentation';
@@ -130,7 +131,8 @@ el<HTMLSelectElement>('activation').onchange=()=>{void send({type:'dark:activati
 el<HTMLInputElement>('diagnostic-enabled').onchange=()=>{if(!currentReady){el<HTMLInputElement>('diagnostic-enabled').checked=false;report('현재 사이트를 먼저 연결하세요.');return;}documentConnection?.preview('diagnostic-toggle',{enabled:el<HTMLInputElement>('diagnostic-enabled').checked});};
 el('diagnostic-copy').onclick=()=>{if(!currentReady||!documentConnection){report('현재 사이트를 먼저 연결하세요.');return;}void documentConnection.command('diagnostics').then(result=>{const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));a.href=url;a.download='dark-diagnostics.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}).catch(report);};
 chrome.storage.onChanged.addListener((changes,area)=>{
- if(area==='local'){invalidate();void render().catch(report);}
+ // Hints are recorded in the background. They are not settings.
+ if(area==='local'&&Object.keys(changes).some(key=>!isHint(key))){invalidate();void render().catch(report);}
  if(area==='session'&&changes.settingsContext?.newValue)void consumeContext().catch(report);
  if(area==='session'&&changes.paused)el<HTMLInputElement>('global-enabled').checked=changes.paused.newValue!==true;
 });

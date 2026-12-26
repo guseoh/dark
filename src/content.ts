@@ -1,7 +1,7 @@
 import {decide,type Mode,type Theme,type Profile,type ReasonCode} from './policy';
 import {diagnose,themeHint,themeSurface} from './detector';
 import {settle,OscillationGuard} from './control';
-import {readPreferences,settingKey,profileKey} from './settings';
+import {readPreferences,settingKey,profileKey,lightHintKey,PAUSED_HINT} from './settings';
 import type {Snapshot} from './presentation';
 import type {PolicySource,ActivationMode} from './preferences';
 import {STANDARD_BRIGHTNESS} from './brightness';
@@ -17,6 +17,8 @@ async function start(){
  let timer:ReturnType<typeof setTimeout>|undefined,retryTimer:ReturnType<typeof setTimeout>|undefined,permissionEpoch=0,settingsEpoch=0,lastStart=0,firstPending=0,retryCount=0;
  let warning='',original:Theme='UNKNOWN',cache:Theme|undefined,lastURL=location.href,previewOwner:chrome.runtime.Port|undefined,diagnosticOwner:chrome.runtime.Port|undefined;
  let media:MediaQueryList|undefined;
+ // The page can only be inspected after parsing. Until then auto mode relies on the light hint.
+ const early=document.readyState==='loading'&&document instanceof HTMLDocument,lightHints=new Map<string,boolean>();let ready=!early;
  try{media=matchMedia('(prefers-color-scheme: dark)');systemDark=media.matches;}catch{/* Unknown preferences preserve original in system mode. */}
  let state={state:'CHECKING',reason:'원본 테마 검사 중',reasonCode:'CHECKING' as ReasonCode};
  const guard=new OscillationGuard(),sleep=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
@@ -39,8 +41,29 @@ async function start(){
   }
   return true;
  }
+ const blocked=()=>paused||systemBlocked()||temporary;
+ async function readHints(){
+  try{const {[PAUSED_HINT]:hint,...light}=await chrome.storage.local.get([PAUSED_HINT,...[true,false].map(dark=>lightHintKey(location.hostname,dark))]);
+   paused=hint===true;for(const [key,value]of Object.entries(light))lightHints.set(key,value===true);
+  }catch{/* Without hints the page is checked as usual. */}
+ }
+ function rememberLight(light:boolean){
+  const key=lightHintKey(location.hostname,systemDark===true);if((lightHints.get(key)??false)===light)return;
+  lightHints.set(key,light);void (light?chrome.storage.local.set({[key]:true}):chrome.storage.local.remove(key)).catch(()=>{});
+ }
+ // Convert before the first paint. The full check after parsing confirms or undoes it.
+ async function applyEarly(){
+  const expected=()=>!ready&&!stopped&&initialized&&setting==='auto'&&!blocked()&&lightHints.get(lightHintKey(location.hostname,systemDark===true))===true&&themeHint()!=='DARK';
+  if(!expected())return;engine??=await import('./engine');if(!expected()||engine.active())return;
+  engine.onWarning(()=>{if(!stopped&&engine?.active())publish();});engine.apply(value);metrics.applies++;publish(decide('auto','LIGHT'));
+ }
+ async function parsed(){
+  if(document.readyState==='loading')await new Promise<void>(r=>document.addEventListener('DOMContentLoaded',()=>r(),{once:true}));
+  // Same moment as document_idle: the load event, or 200ms after parsing.
+  if(document.readyState!=='complete')await Promise.race([new Promise<void>(r=>addEventListener('load',()=>r(),{once:true})),sleep(200)]);
+ }
  async function run(){
-  if(running||stopped||!pending)return;clearTimeout(retryTimer);running=true;pending=false;urgent=false;firstPending=0;lastStart=Date.now();const id=generation;
+  if(running||stopped||!pending||!ready&&setting==='auto'&&!blocked())return;clearTimeout(retryTimer);running=true;pending=false;urgent=false;firstPending=0;lastStart=Date.now();const id=generation;
   try{
    if(paused||systemBlocked()||temporary||setting==='preserve'){
     engine?.remove();warning='';publish({state:paused?'PAUSED':'BYPASSED',reason:paused?'이번 실행 동안 전체 일시 중지':systemBlocked()?'시스템 활성 조건에 따라 원본 유지':temporary?'현재 문서만 잠시 원본 유지':'사용자 설정에 따라 원본 유지',reasonCode:paused?'SESSION_PAUSED':systemBlocked()?systemDark===null?'SYSTEM_UNKNOWN':'SYSTEM_LIGHT':'USER_PRESERVE'});return;
@@ -62,6 +85,7 @@ async function start(){
     if(result.settled)cache=theme;
    }
    if(id!==generation||stopped||paused||systemBlocked()||temporary)return;
+   if(setting==='auto')rememberLight(theme==='LIGHT');
    original=theme;const decision=decide(setting,theme);if(setting==='auto'&&theme==='UNKNOWN')decision.reasonCode=detail;
    if(setting==='auto'&&guard.record(decision.apply,location.pathname+':'+themeHint())){protectedState=true;engine?.remove();publish({state:'PRESERVED',reason:'반복 전환 감지',reasonCode:'OSCILLATION'});return;}
    if(decision.apply){
@@ -127,7 +151,8 @@ async function start(){
    if(stopped){if(!resume)return;stopped=false;initialized=false;systemDark=media?.matches??null;watch();await readSettings();}else if(changed){cache=undefined;reset();}
   }catch{if(epoch===permissionEpoch)stop();}
  }
- chrome.storage.onChanged.addListener((changes,area)=>{if(!stopped&&area==='local'&&[settingKey(location.hostname),profileKey(location.hostname),'pathRules:'+location.hostname,'customPresets','defaultProfile','siteModes','schemaVersion','activationMode'].some(k=>changes[k]))void readSettings();});
+ chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local')for(const dark of [true,false]){const key=lightHintKey(location.hostname,dark);if(changes[key])lightHints.set(key,changes[key].newValue===true);}
+  if(!stopped&&area==='local'&&[settingKey(location.hostname),profileKey(location.hostname),'pathRules:'+location.hostname,'customPresets','defaultProfile','siteModes','schemaVersion','activationMode'].some(k=>changes[k]))void readSettings();});
  chrome.runtime.onConnect.addListener(p=>{
   if(p.name!=='dark:status')return;ports.add(p);p.postMessage(snapshot());
   p.onMessage.addListener(m=>{
@@ -148,6 +173,12 @@ async function start(){
   else if(m?.type==='dark:resume'){void readRuntime(true).then(()=>reply({ok:true}));return true;}
   else if(m?.type==='dark:diagnostics'){if(m.enabled!==undefined)diagnostic=m.enabled===true;reply({version,buildRevision:__BUILD_REVISION__,reasonCode:state.reasonCode,scope,activationMode:activation,systemDark,metrics:{...metrics},events:diagnostic?[...events]:[]});}
  });
- if(!document.body)await new Promise<void>(r=>document.addEventListener('DOMContentLoaded',()=>r(),{once:true}));
- await readRuntime();if(!stopped){watch();await readSettings();}
+ if(!early){
+  if(!document.body)await new Promise<void>(r=>document.addEventListener('DOMContentLoaded',()=>r(),{once:true}));
+  await readRuntime();if(!stopped){watch();await readSettings();}return;
+ }
+ // Local reads only, then ask the worker for the actual permission and pause state.
+ await readHints();await readSettings();await applyEarly();
+ await readRuntime();await parsed();ready=true;
+ if(!stopped){watch();navigate();arm();}
 }
