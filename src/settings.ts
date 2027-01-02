@@ -9,7 +9,7 @@ export const isHint=(key:string)=>key===PAUSED_HINT||key.startsWith(LIGHT_HINT);
 export const lightHintKey=(host:string,systemDark:boolean)=>LIGHT_HINT+(systemDark?'dark':'light')+':'+host.toLowerCase();
 export async function readPreferences(host:string,url?:string){
  const key=settingKey(host),pk=profileKey(host);
- const data=await chrome.storage.local.get([key,pk,'pathRules:'+host,'customPresets','defaultProfile','siteModes','schemaVersion','activationMode']);
+ const data=await chrome.storage.local.get([key,pk,'pathRules:'+host,'customPresets','defaultProfile','siteModes','schemaVersion','activationMode','tuning']);
  return resolve(data,new URL(url??'https://'+host+'/'));
 }
 export async function readMode(host:string){return (await readPreferences(host)).mode;}

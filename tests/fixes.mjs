@@ -22,12 +22,14 @@ const styles={
  '/oklch-translucent':'body{background:oklch(0 0 0 / 0.5);color:oklch(1 0 0)}',
  '/transition':'body,p{transition:background-color .4s,color .4s}#box{width:100px;transition:width 1.2s linear}#box.wide{width:300px}',
  '/bootstrap':'[data-bs-theme=dark] body{background:#111;color:#eee}',
+ '/deep':'main div{min-height:100vh}',
+ '/deep-dark':'html,body{background:#111;color:#eee}main div{min-height:100vh}',
  '/system':'@media(prefers-color-scheme:dark){html,body{background:#111;color:#eee}}'
 };
 const server=createServer(async(request,response)=>{
  response.setHeader('Content-Type','text/html;charset=utf-8');
  const inline=request.url==='/inline'?' style="background-color:#ffffff;color:#111111"':'';
- response.write('<!doctype html><style>'+base+(styles[request.url]??'')+'</style><body'+inline+'><main><h1>Fixture title</h1><p>First paragraph</p>'+' '.repeat(2000));
+ response.write('<!doctype html><style>'+base+(styles[request.url]??'')+'</style><body'+inline+'><main>'+(request.url.startsWith('/deep')?'<div>'.repeat(20):'')+'<h1>Fixture title</h1><p>First paragraph</p>'+' '.repeat(2000));
  // Keep the document in its loading state long enough to inspect it.
  if(request.url==='/streamed')await new Promise(resolve=>setTimeout(resolve,1500));
  response.end('<p>Second paragraph</p><p>Third paragraph</p><div id="box"></div></main>');
@@ -79,6 +81,9 @@ try{
  });
  await record('dark oklch page is preserved',async()=>{
   const page=await open('/oklch-dark');await wait(page,'NATIVE_DARK');
+ });
+ await record('deeply nested pages are still classified',async()=>{
+  await wait(await open('/deep'),'APPLIED',s=>s.metrics.checks>0);await wait(await open('/deep-dark'),'NATIVE_DARK');
  });
  await record('translucent oklch keeps its alpha and is not mistaken for black',async()=>{
   const page=await open('/oklch-translucent');await wait(page,'PRESERVED',s=>s.metrics.checks>2);
@@ -175,7 +180,7 @@ try{
  await record('hints stay out of the backup and an outdated registration is replaced',async()=>{
   const settings=await context.newPage();opened.add(settings);await settings.goto(worker.url().replace('background.js','options.html'));await save({[lightHint]:true});
   const {backup}=await settings.evaluate(()=>chrome.runtime.sendMessage({type:'dark:backup-export'}));assert.ok(!JSON.stringify(backup).includes('Hint'));
-  const runAt=()=>worker.evaluate(async()=>(await chrome.scripting.getRegisteredContentScripts())[0].runAt);
+  const runAt=()=>worker.evaluate(async()=>(await chrome.scripting.getRegisteredContentScripts()).find(script=>script.id==='dark-sites').runAt);
   await worker.evaluate(async()=>{await chrome.scripting.updateContentScripts([{id:'dark-sites',runAt:'document_idle'}]);chrome.runtime.onStartup.dispatch();});
   for(let i=0;i<30&&await runAt()!=='document_start';i++)await settings.waitForTimeout(100);assert.equal(await runAt(),'document_start');
  });
@@ -194,9 +199,20 @@ try{
   dialogs.length=0;await path_.first().selectOption('preserve');await options.waitForTimeout(300);
   assert.deepEqual((await stored('pathRules:example.com'))[0],{...rule,mode:'preserve'});assert.deepEqual(dialogs,[]);
  });
- await record('cancelled custom brightness restores the stored choice',async()=>{
+ await record('stored custom brightness is edited in place and keeps focus',async()=>{
+  await save({'siteProfile:example.com':{kind:'custom',brightness:105},'pathRules:example.com':[{...rule,selection:{kind:'custom',brightness:77}}]});await options.waitForTimeout(300);
+  dialogs.length=0;errors.length=0;const field=options.locator('[data-field="site:example.com"]'),ruleField=options.locator('[data-field^="rule:"]');
+  assert.equal(await field.inputValue(),'115');assert.equal(await ruleField.inputValue(),'87');
+  await field.focus();await options.keyboard.press('ArrowUp');await options.waitForTimeout(400);
+  assert.equal((await stored('siteProfile:example.com')).brightness,106);assert.equal(await options.evaluate(()=>document.activeElement.dataset.field),'site:example.com');
+  await field.fill('999');await field.blur();await options.waitForTimeout(300);assert.equal(await field.inputValue(),'116');assert.equal((await stored('siteProfile:example.com')).brightness,106);
+  await ruleField.fill('90');await ruleField.blur();await options.waitForTimeout(400);assert.equal((await stored('pathRules:example.com'))[0].selection.brightness,80);
+  assert.deepEqual(dialogs,[]);assert.deepEqual(errors,[]);
+ });
+ await record('choosing a custom brightness starts from the value in use',async()=>{
   await save({'siteProfile:example.com':{kind:'builtin',id:'soft'},'pathRules:example.com':[{...rule,selection:{kind:'builtin',id:'soft'}}]});await options.waitForTimeout(300);
-  for(const select of [site.nth(1),path_.nth(1)]){dialogs.length=0;await select.selectOption('custom');await options.waitForTimeout(300);assert.deepEqual(dialogs,['prompt']);assert.equal(await select.inputValue(),'soft');}
+  for(const select of [site.nth(1),path_.nth(1)]){dialogs.length=0;await select.selectOption('custom');await options.waitForTimeout(300);assert.deepEqual(dialogs,[]);assert.equal(await select.inputValue(),'custom');}
+  assert.deepEqual(await stored('siteProfile:example.com'),{kind:'custom',brightness:85});assert.deepEqual((await stored('pathRules:example.com'))[0].selection,{kind:'custom',brightness:85});
   assert.deepEqual(errors,[]);
  });
  await record('reset removes the site from storage, the list and the backup',async()=>{
@@ -209,11 +225,13 @@ try{
   const backup=await options.evaluate(async()=>(await chrome.runtime.sendMessage({type:'dark:backup-export'})).backup);
   assert.deepEqual(backup.sites.map(site=>site.host),['127.0.0.1','kept.example','other.example']);
  });
- await record('invalid preset brightness is explained and nothing is saved',async()=>{
-  await options.click('[data-panel=presets-panel]');errors.length=0;answers.push('새 프리셋','999');await options.click('#preset-create');
-  await options.locator('#feedback').filter({hasText:'80~130'}).waitFor({timeout:3000});
+ await record('invalid preset brightness is rejected, then saved and edited in the form',async()=>{
+  await options.click('[data-panel=presets-panel]');errors.length=0;await options.fill('#preset-name','새 프리셋');await options.fill('#preset-brightness','999');await options.click('#preset-create');
+  assert.equal(await options.locator('#preset-brightness').evaluate(e=>e.validity.rangeOverflow),true);
   assert.deepEqual(errors,[]);assert.equal((await stored('customPresets'))?.length??0,0);
-  answers.push('새 프리셋','110');await options.click('#preset-create');await options.locator('#presets-list').filter({hasText:'새 프리셋 · 110%'}).waitFor({timeout:3000});
+  await options.fill('#preset-brightness','110');await options.click('#preset-create');await options.locator('#presets-list').filter({hasText:'새 프리셋 · 110%'}).waitFor({timeout:3000});
+  await options.getByRole('button',{name:'수정'}).click();assert.equal(await options.inputValue('#preset-brightness'),'110');await options.fill('#preset-brightness','120');await options.click('#preset-create');
+  await options.locator('#presets-list').filter({hasText:'새 프리셋 · 120%'}).waitFor({timeout:3000});assert.equal((await stored('customPresets')).length,1);assert.equal(await options.inputValue('#preset-name'),'');
  });
 }finally{
  await context?.close();server.close();

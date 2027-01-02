@@ -17,13 +17,13 @@ test('mode and brightness provenance resolve independently with equal-valued rul
  const a=resolve(data,url);assert.equal(a.mode,'preserve');assert.equal(a.source.modeSource,'path');assert.equal(a.source.brightnessSource,'host');assert.equal(a.source.rule.path,'/docs');
  const b=resolve({...data,'pathRules:example.com':[{...r,path:'/docs/article',match:'exact'}]},url);assert.equal(b.brightness,a.brightness);assert.notDeepEqual(b.source,a.source);
 });
-test('V4 backup v1 defaults activation to always, v2 roundtrip and merge preserve choice',()=>{
+test('V4 backup v1 defaults activation to always, current roundtrip and merge preserve choice',()=>{
  const v1={format:'dark-settings',formatVersion:1,defaultProfile:'standard',customPresets:[],sites:[{host:'example.com',mode:'force',selection:{kind:'custom',brightness:100}}],pathRules:[]};
  const imported=importBackup(v1);assert.equal(imported.activationMode,'always');assert.equal(imported.schemaVersion,4);assert.equal(resolve(imported,url).brightness,100);
- const v2=exportBackup({...imported,activationMode:'system'});assert.equal(v2.formatVersion,2);assert.equal(importBackup(v2).activationMode,'system');
+ const v2=exportBackup({...imported,activationMode:'system'});assert.equal(v2.formatVersion,3);assert.equal(importBackup(v2).activationMode,'system');
  assert.equal(mergeSettings({activationMode:'system'},imported).activationMode,'system');assert.equal(mergeSettings({activationMode:'system'},imported,true).activationMode,'always');
  assert.equal(replacement(imported,importBackup(v2)).activationMode,'system');assert.equal(settingsSnapshot({}).activationMode,'always');
- assert.throws(()=>importBackup({...v2,activationMode:'invalid'}));assert.throws(()=>importBackup({...v2,activationMode:undefined}));assert.throws(()=>importBackup({...v2,formatVersion:3}));
+ assert.throws(()=>importBackup({...v2,activationMode:'invalid'}));assert.throws(()=>importBackup({...v2,activationMode:undefined}));assert.throws(()=>importBackup({...v2,formatVersion:4}));
 });
 test('system preservation does not present itself as native AUTO',()=>{
  assert.equal(presentation({state:'BYPASSED',reason:'',reasonCode:'SYSTEM_LIGHT'}).token,'OFF');

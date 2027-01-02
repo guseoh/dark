@@ -3,7 +3,7 @@ import {diagnose,themeHint,themeSurface} from './detector';
 import {settle,OscillationGuard} from './control';
 import {readPreferences,settingKey,profileKey,lightHintKey,PAUSED_HINT} from './settings';
 import type {Snapshot} from './presentation';
-import type {PolicySource,ActivationMode} from './preferences';
+import {defaultTuning,type PolicySource,type ActivationMode} from './preferences';
 import {STANDARD_BRIGHTNESS} from './brightness';
 declare const __BUILD_REVISION__:string;
 const root=globalThis as typeof globalThis & {__darkController?:boolean};
@@ -11,7 +11,7 @@ if(!root.__darkController){root.__darkController=true;void start();}
 async function start(){
  const send=chrome.runtime.sendMessage.bind(chrome.runtime),ports=new Set<chrome.runtime.Port>();
  const documentToken=crypto.randomUUID(),version=chrome.runtime.getManifest().version;
- let setting:Mode='auto',profile:Profile='standard',value=STANDARD_BRIGHTNESS,scope='site',paused=false,temporary=false,initialized=false;
+ let setting:Mode='auto',profile:Profile='standard',value=STANDARD_BRIGHTNESS,scope='site',tuning=defaultTuning,paused=false,temporary=false,initialized=false;
  let source:PolicySource={modeSource:'default',brightnessSource:'default',selection:{kind:'builtin',id:'standard'}},activation:ActivationMode='always',systemDark:boolean|null=null;
  let engine:typeof import('./engine')|undefined,generation=0,stateVersion=0,running=false,pending=false,urgent=false,stopped=false,protectedState=false;
  let timer:ReturnType<typeof setTimeout>|undefined,retryTimer:ReturnType<typeof setTimeout>|undefined,permissionEpoch=0,settingsEpoch=0,lastStart=0,firstPending=0,retryCount=0;
@@ -25,12 +25,12 @@ async function start(){
  const metrics={checks:0,lastCheckMs:0,applies:0};let diagnostic=false;const events:{kind:string;ms:number}[]=[];
  function event(kind:string,ms=0){if(diagnostic){events.push({kind,ms});if(events.length>50)events.shift();}}
  const systemBlocked=()=>activation==='system'&&systemDark!==true;
- const snapshot=():Snapshot=>({...state,mode:setting,effectiveMode:setting,profile,effectiveProfile:profile,brightness:value,scope,temporary,paused,source,activationMode:activation,systemDark,
+ const snapshot=():Snapshot=>({...state,mode:setting,effectiveMode:setting,profile,effectiveProfile:profile,brightness:value,tuning,scope,temporary,paused,source,activationMode:activation,systemDark,
   blockingGate:stopped?'permission':paused?'pause':systemBlocked()?'system':temporary?'temporary':'none',page:{origin:location.origin,path:location.pathname,host:location.hostname},
   warning:engine?.active()&&engine.failed()?'일부 외부 리소스 처리 실패':warning,warningCode:engine?.active()&&engine.failed()?'RESOURCE_FAILED':warning?'DETECTION_INCOMPLETE':'',
   resourceOrigins:engine?.active()?engine.missingOrigins():[],documentToken,stateVersion,generation,original,version,buildRevision:__BUILD_REVISION__,metrics:{...metrics}});
  function publish(next=state){state=next;stateVersion++;const s=snapshot();for(const p of ports){try{p.postMessage(s);}catch{ports.delete(p);}}void send({type:'dark:published',snapshot:s}).catch(()=>{});}
- function cancelPreview(){previewOwner=undefined;if(engine?.active())engine.apply(value);}
+ function cancelPreview(){previewOwner=undefined;if(engine?.active())engine.apply(value,tuning);}
  function measure(){const start=performance.now(),result=diagnose();metrics.checks++;metrics.lastCheckMs=performance.now()-start;event('diagnose',metrics.lastCheckMs);return result;}
  // Confirm that a converted page is still light without removing the conversion.
  // Any other answer falls back to the full check against the restored original.
@@ -55,7 +55,7 @@ async function start(){
  async function applyEarly(){
   const expected=()=>!ready&&!stopped&&initialized&&setting==='auto'&&!blocked()&&lightHints.get(lightHintKey(location.hostname,systemDark===true))===true&&themeHint()!=='DARK';
   if(!expected())return;engine??=await import('./engine');if(!expected()||engine.active())return;
-  engine.onWarning(()=>{if(!stopped&&engine?.active())publish();});engine.apply(value);metrics.applies++;publish(decide('auto','LIGHT'));
+  engine.onWarning(()=>{if(!stopped&&engine?.active())publish();});engine.apply(value,tuning);metrics.applies++;publish(decide('auto','LIGHT'));
  }
  async function parsed(){
   if(document.readyState==='loading')await new Promise<void>(r=>document.addEventListener('DOMContentLoaded',()=>r(),{once:true}));
@@ -91,7 +91,7 @@ async function start(){
    if(decision.apply){
     engine??=await import('./engine');if(id!==generation||stopped||paused||systemBlocked()||temporary)return;
     engine.onWarning(()=>{if(!stopped&&engine?.active())publish();});
-    const active=engine.active();engine.apply(value);if(!active)metrics.applies++;
+    const active=engine.active();engine.apply(value,tuning);if(!active)metrics.applies++;
    }else engine?.remove();
    publish(decision);
    if(setting==='auto'&&theme==='UNKNOWN'&&retryCount<2){const delay=retryCount++===0?250:1000;retryTimer=setTimeout(()=>schedule(false,true),delay);}
@@ -115,9 +115,9 @@ async function start(){
  async function readSettings(){
   const epoch=++settingsEpoch;
   try{const next=await readPreferences(location.hostname,location.href);if(epoch!==settingsEpoch||stopped)return;
-   const unchanged=initialized&&next.mode===setting&&next.brightness===value&&next.activationMode===activation;
+   const unchanged=initialized&&next.mode===setting&&next.brightness===value&&next.activationMode===activation&&JSON.stringify(next.tuning)===JSON.stringify(tuning);
    const metadataChanged=scope!==next.scope||JSON.stringify(source)!==JSON.stringify(next.source);
-   setting=next.mode;profile=next.profile;value=next.brightness;scope=next.scope;source=next.source;
+   setting=next.mode;profile=next.profile;value=next.brightness;scope=next.scope;tuning=next.tuning;source=next.source;
    if(activation!==next.activationMode)cache=undefined;activation=next.activationMode;
    warning=next.missing?'프리셋 참조가 없어 표준을 사용합니다.':'';initialized=true;
    if(unchanged){if(metadataChanged)publish();return;}reset();
@@ -152,12 +152,12 @@ async function start(){
   }catch{if(epoch===permissionEpoch)stop();}
  }
  chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local')for(const dark of [true,false]){const key=lightHintKey(location.hostname,dark);if(changes[key])lightHints.set(key,changes[key].newValue===true);}
-  if(!stopped&&area==='local'&&[settingKey(location.hostname),profileKey(location.hostname),'pathRules:'+location.hostname,'customPresets','defaultProfile','siteModes','schemaVersion','activationMode'].some(k=>changes[k]))void readSettings();});
+  if(!stopped&&area==='local'&&[settingKey(location.hostname),profileKey(location.hostname),'pathRules:'+location.hostname,'customPresets','defaultProfile','siteModes','schemaVersion','activationMode','tuning'].some(k=>changes[k]))void readSettings();});
  chrome.runtime.onConnect.addListener(p=>{
   if(p.name!=='dark:status')return;ports.add(p);p.postMessage(snapshot());
   p.onMessage.addListener(m=>{
    if(m.documentToken!==documentToken)return;
-   if(m.type==='preview'&&typeof m.brightness==='number'&&Number.isInteger(m.brightness)&&m.brightness>=70&&m.brightness<=120){previewOwner=p;if(engine?.active()&&!paused&&!systemBlocked()&&!temporary)engine.apply(m.brightness);}
+   if(m.type==='preview'&&typeof m.brightness==='number'&&Number.isInteger(m.brightness)&&m.brightness>=70&&m.brightness<=120){previewOwner=p;if(engine?.active()&&!paused&&!systemBlocked()&&!temporary)engine.apply(m.brightness,tuning);}
    else if(m.type==='cancel-preview'&&previewOwner===p)cancelPreview();
    else if(m.type==='commit-preview'&&previewOwner===p){previewOwner=undefined;void readSettings();}
    else if(m.type==='diagnostic-toggle'){diagnostic=m.enabled===true;diagnosticOwner=diagnostic?p:undefined;}

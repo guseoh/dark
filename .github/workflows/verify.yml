@@ -19,7 +19,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run typecheck && npm run build && npm test
-      - run: npm run test:browser && npm run test:variables && npm run test:fixes && npm run test:popup && node tests/acceptance.mjs && npm run test:v5 && npm run test:v3:worker && node tests/popup-size.mjs && node tests/mode-latency.mjs
+      - run: npm run test:browser && npm run test:variables && npm run test:fixes && npm run test:popup && node tests/acceptance.mjs && npm run test:v5 && npm run test:v6 && npm run test:v3:worker && node tests/popup-size.mjs && node tests/mode-latency.mjs
       - run: npm run package && python3 -m zipfile -t release/dark-$(node -p "JSON.parse(require('fs').readFileSync('package.json')).version")-chrome.zip && node tests/package.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

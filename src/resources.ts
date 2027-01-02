@@ -19,7 +19,7 @@ chrome.runtime.onConnect.addListener(port=>{
  port.onMessage.addListener(message=>{
   if(used)return;used=true;
   void(async()=>{
-   if(sender?.id!==chrome.runtime.id||sender.tab?.id===undefined||sender.frameId!==0||!sender.documentId||!sender.url)throw Error('Invalid resource sender');
+   if(sender?.id!==chrome.runtime.id||sender.tab?.id===undefined||!sender.documentId||!sender.url)throw Error('Invalid resource sender');
    const url=new URL(message.url),page=new URL(sender.url),key=sender.tab.id+':'+sender.documentId;
    if(!['http:','https:'].includes(url.protocol)||url.username||url.password||!['http:','https:'].includes(page.protocol)||page.protocol==='https:'&&url.protocol!=='https:')throw Error('Unsupported resource');
    if(!await chrome.permissions.contains({origins:[page.origin+'/*']}))throw Error('Page permission required');
@@ -30,6 +30,7 @@ chrome.runtime.onConnect.addListener(port=>{
     if(!allowed.has(url.href)){
      const results=await chrome.scripting.executeScript({target:{tabId:sender.tab.id,documentIds:[sender.documentId]},args:[url.href],func:(wanted:string)=>{
       if([...document.querySelectorAll<HTMLLinkElement>('link[rel~=stylesheet]')].some(x=>x.href===wanted))return true;
+      if([...document.images].some(x=>x.currentSrc===wanted||x.src===wanted))return true;
       function contains(css:string,base:string){for(const match of css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)|@import\s+["']([^"']+)["']/gi)){try{if(new URL((match[1]??match[2]).trim(),base).href===wanted)return true;}catch{}}return false;}
       for(const sheet of document.styleSheets){if(sheet.ownerNode instanceof Element&&sheet.ownerNode.classList.contains('darkreader'))continue;try{if([...sheet.cssRules].some(r=>contains(r.cssText,sheet.href??document.baseURI)))return true;}catch{/* Cross-origin CSSOM is unreadable. */}}
       // Resources in unreadable CSS can still be verified against rendered declarations.

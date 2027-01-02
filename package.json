@@ -1,6 +1,6 @@
 {
   "name": "dark",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,7 +17,8 @@
     "test:v5": "node tests/v5.mjs",
     "test:variables": "node tests/variables.mjs",
     "test:fixes": "node tests/fixes.mjs",
-    "test:popup": "node tests/popup.mjs"
+    "test:popup": "node tests/popup.mjs",
+    "test:v6": "node tests/v6.mjs"
   },
   "dependencies": {
     "darkreader": "4.9.133"

@@ -2,7 +2,7 @@ import {readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const pkg=JSON.parse(await readFile('package.json','utf8')),manifest=JSON.parse(await readFile('dist/manifest.json','utf8'));
 if(pkg.version!==manifest.version)throw Error('Manifest/package version mismatch');
-const root=['manifest.json','content.js','background.js','popup.js','options.js','popup.html','options.html','popup.css','THIRD_PARTY_NOTICES.md','build-info.json','engine-version.json'];
+const root=['manifest.json','content.js','frame.js','frame-engine.js','background.js','popup.js','options.js','popup.html','options.html','popup.css','THIRD_PARTY_NOTICES.md','build-info.json','engine-version.json'];
 async function files(dir){const result=[];for(const e of await readdir('dist/'+dir,{withFileTypes:true})){if(e.isDirectory())throw Error('Unexpected nested release directory');result.push(dir+'/'+e.name);}return result;}
 const names=[...root,...await files('icons'),...await files('licenses')].sort();
 for(const reference of [manifest.background.service_worker,manifest.action.default_popup,manifest.options_ui.page,...Object.values(manifest.icons),...Object.values(manifest.action.default_icon)])if(!names.includes(reference))throw Error('Missing manifest reference '+reference);

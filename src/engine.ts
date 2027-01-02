@@ -1,12 +1,14 @@
 import type {Profile} from './policy';
+import {defaultTuning,type Tuning} from './preferences';
+import {startLogos,stopLogos} from './logos';
 import {STANDARD_BRIGHTNESS,SOFT_BRIGHTNESS} from './brightness';
 import {enable,disable,isEnabled,setFetchMethod} from 'darkreader';
-let resourceFailed=false,epoch=0,lastBrightness=STANDARD_BRIGHTNESS;
+let resourceFailed=false,epoch=0,applied='';
 const missing=new Set<string>();
 export function missingOrigins(){return [...missing];}
 const requests=new Set<AbortController>();
 let notify=()=>{};export function onWarning(callback:()=>void){notify=callback;}
-function resourceFetch(url:URL,signal:AbortSignal):Promise<Response>{
+function resourceFetch(url:URL,signal:AbortSignal,optional=false):Promise<Response>{
  if(!['http:','https:'].includes(url.protocol)||url.origin===location.origin)return fetch(url.href,{signal});
  return new Promise((resolve,reject)=>{
   const port=chrome.runtime.connect({name:'dark:resource'});let settled=false;
@@ -17,7 +19,7 @@ function resourceFetch(url:URL,signal:AbortSignal):Promise<Response>{
   port.onMessage.addListener(message=>{
    if(message.error){
     // CORS-enabled resources remain usable with a site-only permission grant.
-    void fetch(url.href,{signal}).then(r=>finish(undefined,r),e=>{if(!signal.aborted&&message.permissionOrigin)missing.add(message.permissionOrigin);finish(e);});return;
+    void fetch(url.href,{signal}).then(r=>finish(undefined,r),e=>{if(!optional&&!signal.aborted&&message.permissionOrigin)missing.add(message.permissionOrigin);finish(e);});return;
    }
    try{const bytes=Uint8Array.from(atob(message.body),c=>c.charCodeAt(0));finish(undefined,new Response(bytes,{headers:{'Content-Type':message.type}}));}catch(error){finish(error as Error);}
   });
@@ -36,13 +38,21 @@ setFetchMethod(async url=>{
  } catch(error) { if(requestEpoch===epoch){resourceFailed=true;notify();} throw error; }
  finally{clearTimeout(timeout);requests.delete(controller);}
 });
-export function apply(profile:Profile|number = 'standard') {
- const value=typeof profile==='number'?profile:profile==='soft'?SOFT_BRIGHTNESS:STANDARD_BRIGHTNESS;
- if(isEnabled()&&lastBrightness===value)return;
- resourceFailed=false;lastBrightness=value;
- enable({brightness:value,contrast:100,sepia:0},{ignoreCSSUrl:[],invert:[],css:'',ignoreInlineStyle:[],ignoreImageAnalysis:['img','video'],disableStyleSheetsProxy:true});
+// A logo that cannot be read stays as it is. It is not worth a permission request.
+async function logo(url:string){
+ const parsed=new URL(url,location.href);if(!['http:','https:'].includes(parsed.protocol))throw Error('Unsupported resource');
+ const response=await resourceFetch(parsed,AbortSignal.timeout(5000),true);if(!response.ok)throw Error('Resource HTTP '+response.status);return response.blob();
 }
-export function remove() {epoch++;for(const c of requests)c.abort();requests.clear();missing.clear();resourceFailed=false;if(isEnabled()) disable();}
+export function apply(profile:Profile|number = 'standard',tuning:Tuning=defaultTuning) {
+ const value=typeof profile==='number'?profile:profile==='soft'?SOFT_BRIGHTNESS:STANDARD_BRIGHTNESS;
+ const next=[value,tuning.contrast,tuning.sepia].join();
+ if(!isEnabled()||applied!==next){
+ resourceFailed=false;applied=next;
+ enable({brightness:value,contrast:tuning.contrast,sepia:tuning.sepia},{ignoreCSSUrl:[],invert:[],css:'',ignoreInlineStyle:[],ignoreImageAnalysis:['img','video'],disableStyleSheetsProxy:true});
+ }
+ if(tuning.logos)startLogos(logo);else stopLogos();
+}
+export function remove() {stopLogos();epoch++;for(const c of requests)c.abort();requests.clear();missing.clear();resourceFailed=false;if(isEnabled()) disable();}
 // Read the page's own colors in one synchronous step, so the original is never painted.
 export function withOriginal<T>(read:()=>T):T {
  const sheets=[...document.querySelectorAll<HTMLStyleElement>('style.darkreader')].map(style=>style.sheet).filter((sheet):sheet is CSSStyleSheet=>!!sheet&&!sheet.disabled);
