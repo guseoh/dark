@@ -7,10 +7,10 @@ async function files(dir){const list=[];for(const e of await readdir(dir,{withFi
 for(const file of [...await files('src'),...await files('assets/icons'),'scripts/build.mjs','scripts/darkreader-patch.mjs','package-lock.json','manifest.json','popup.html','options.html','popup.css','THIRD_PARTY_NOTICES.md'].sort())hash.update(file).update(await readFile(file));
 const buildRevision=hash.digest('hex').slice(0,12);
 await mkdir('dist/licenses',{recursive:true});
-for(const entry of ['content','background','popup','options']){
+for(const entry of ['content','frame','frame-engine','background','popup','options']){
  await build({entryPoints:['src/'+entry+'.ts'],bundle:true,outfile:'dist/'+entry+'.js',format:'iife',plugins:[darkReaderPlugin],target:'chrome120',legalComments:'eof',define:{__BUILD_REVISION__:JSON.stringify(buildRevision)}});
 }
-for(const entry of ['policy','control','presentation','settings','preferences','brightness','connection']){
+for(const entry of ['policy','control','presentation','settings','preferences','brightness','connection','logos']){
  await build({entryPoints:['src/'+entry+'.ts'],bundle:true,outfile:'dist/'+entry+'.mjs',format:'esm',platform:'node',define:{__BUILD_REVISION__:JSON.stringify(buildRevision)}});
 }
 for(const file of ['manifest.json','popup.html','popup.css','options.html','THIRD_PARTY_NOTICES.md'])await copyFile(file,'dist/'+file);

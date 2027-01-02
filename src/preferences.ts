@@ -3,6 +3,8 @@ import {STANDARD_BRIGHTNESS,SOFT_BRIGHTNESS} from './brightness';
 export type ActivationMode='always'|'system';
 export function activationMode(v:unknown):ActivationMode{if(v==null||v==='always')return 'always';if(v==='system')return 'system';throw Error('잘못된 활성 조건');}
 export interface PolicySource{modeSource:'default'|'host'|'path';brightnessSource:'default'|'host'|'path';selection:Selection;rule?:Rule}
+export interface Tuning{contrast:number;sepia:number;logos:boolean}
+export const defaultTuning:Tuning={contrast:100,sepia:0,logos:true};
 export type Selection={kind:'builtin';id:'standard'|'soft'}|{kind:'preset';id:string}|{kind:'custom';brightness:number}|{kind:'inherit'};
 export interface Preset{id:string;name:string;brightness:number}
 export interface Rule{origin:string;path:string;match:'exact'|'prefix';mode:Mode;selection:Selection}
@@ -11,6 +13,13 @@ export const standard:Selection={kind:'builtin',id:'standard'};
 function object(v:unknown):Data{if(!v||typeof v!=='object'||Array.isArray(v))throw Error('객체 형식이 필요합니다.');return v as Data;}
 function fields(v:Data,keys:string[]){if(Object.keys(v).some(k=>!keys.includes(k)))throw Error('알 수 없는 설정 필드');}
 export function brightness(v:unknown){if(typeof v!=='number'||!Number.isInteger(v)||v<70||v>120)throw Error('밝기는 70~120 정수여야 합니다.');return v;}
+export function tuning(v:unknown):Tuning{
+ if(v==null)return defaultTuning;const t=object(v);fields(t,['contrast','sepia','logos']);
+ const within=(n:unknown,min:number,max:number)=>typeof n==='number'&&Number.isInteger(n)&&n>=min&&n<=max;
+ if(!within(t.contrast,80,130)||!within(t.sepia,0,60)||typeof t.logos!=='boolean')throw Error('대비는 80~130, 색온도는 0~60 정수여야 합니다.');
+ return {contrast:t.contrast as number,sepia:t.sepia as number,logos:t.logos};
+}
+function safeTuning(v:unknown){try{return tuning(v);}catch{return defaultTuning;}}
 export function host(v:unknown){if(typeof v!=='string'||v.length>253||!v||new URL('https://'+v).hostname!==v||new URL('https://'+v).host!==v)throw Error('잘못된 호스트');return v;}
 export function selection(v:unknown,inherit=true):Selection{
  if(v==='standard'||v==='soft')return {kind:'builtin',id:v};
@@ -47,10 +56,10 @@ export function resolve(data:Data,url:URL){
  const missing=picked.kind==='preset'&&!list.some(p=>p.id===picked.id);
  const value=picked.kind==='custom'?picked.brightness:picked.kind==='preset'?list.find(p=>p.id===picked.id)?.brightness??STANDARD_BRIGHTNESS:picked.kind==='builtin'&&picked.id==='soft'?SOFT_BRIGHTNESS:STANDARD_BRIGHTNESS;
  const modeSource:PolicySource['modeSource']=selected?'path':data['siteMode:'+url.hostname]!==undefined||siteModes(data.siteModes)[url.hostname]!==undefined?'host':'default';
- return {mode:selected?.mode??mode(data['siteMode:'+url.hostname]??siteModes(data.siteModes)[url.hostname]),profile:value===SOFT_BRIGHTNESS?'soft' as const:'standard' as const,brightness:value,selection:picked,scope:selected?.match??'site',rule:selected,missing,activationMode:activationMode(data.activationMode),source:{modeSource,brightnessSource,selection:picked,rule:selected} as PolicySource};
+ return {mode:selected?.mode??mode(data['siteMode:'+url.hostname]??siteModes(data.siteModes)[url.hostname]),profile:value===SOFT_BRIGHTNESS?'soft' as const:'standard' as const,brightness:value,selection:picked,scope:selected?.match??'site',rule:selected,missing,tuning:safeTuning(data.tuning),activationMode:activationMode(data.activationMode),source:{modeSource,brightnessSource,selection:picked,rule:selected} as PolicySource};
 }
 export function settingsSnapshot(data:Data):Data{
- const result:Data={schemaVersion:4,activationMode:activationMode(data.activationMode),defaultProfile:selection(data.defaultProfile,false),customPresets:presets(data.customPresets)};
+ const result:Data={schemaVersion:4,activationMode:activationMode(data.activationMode),tuning:safeTuning(data.tuning),defaultProfile:selection(data.defaultProfile,false),customPresets:presets(data.customPresets)};
  for(const [key,value]of Object.entries(data))if(/^(siteMode:|siteProfile:|pathRules:)/.test(key))result[key]=value;
  for(const [h,m]of Object.entries(siteModes(data.siteModes)))if(!Object.hasOwn(result,'siteMode:'+h))result['siteMode:'+host(h)]=mode(m);
  return result;
@@ -59,12 +68,13 @@ export function settingsRevision(data:Data){
  const stable=(v:unknown):unknown=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b)).map(([k,x])=>[k,stable(x)])):v;
  return JSON.stringify(stable(settingsSnapshot(data)));
 }
-export function exportBackup(data:Data){const d=settingsSnapshot(data);return {format:'dark-settings',formatVersion:2,exportedAt:new Date().toISOString(),activationMode:d.activationMode,defaultProfile:d.defaultProfile,customPresets:d.customPresets,sites:Object.keys(d).filter(k=>k.startsWith('siteMode:')||k.startsWith('siteProfile:')).map(k=>k.split(':').slice(1).join(':')).filter((v,i,a)=>a.indexOf(v)===i).sort().map(h=>({host:h,mode:mode(d['siteMode:'+h]),selection:selection(d['siteProfile:'+h])})),pathRules:Object.entries(d).filter(([k])=>k.startsWith('pathRules:')).flatMap(([,v])=>rules(v))};}
+export function exportBackup(data:Data){const d=settingsSnapshot(data);return {format:'dark-settings',formatVersion:3,exportedAt:new Date().toISOString(),activationMode:d.activationMode,tuning:d.tuning,defaultProfile:d.defaultProfile,customPresets:d.customPresets,sites:Object.keys(d).filter(k=>k.startsWith('siteMode:')||k.startsWith('siteProfile:')).map(k=>k.split(':').slice(1).join(':')).filter((v,i,a)=>a.indexOf(v)===i).sort().map(h=>({host:h,mode:mode(d['siteMode:'+h]),selection:selection(d['siteProfile:'+h])})),pathRules:Object.entries(d).filter(([k])=>k.startsWith('pathRules:')).flatMap(([,v])=>rules(v))};}
 export function importBackup(raw:unknown):Data{
- const b=object(raw);fields(b,['format','formatVersion','exportedAt','defaultProfile','customPresets','sites','pathRules',...(b.formatVersion===2?['activationMode']:[])]);
- if(new TextEncoder().encode(JSON.stringify(b)).length>1048576||b.format!=='dark-settings'||![1,2].includes(Number(b.formatVersion))||typeof b.formatVersion!=='number'||!Array.isArray(b.sites)||b.sites.length>1000||!Array.isArray(b.pathRules)||b.pathRules.length>1000)throw Error('지원하지 않거나 너무 큰 백업');
- if(b.formatVersion===2&&!['always','system'].includes(String(b.activationMode)))throw Error('활성 조건 누락');
- const list=presets(b.customPresets),result:Data={schemaVersion:4,activationMode:b.formatVersion===1?'always':activationMode(b.activationMode),defaultProfile:selection(b.defaultProfile,false),customPresets:list},seen=new Set<string>();
+ const b=object(raw);fields(b,['format','formatVersion','exportedAt','defaultProfile','customPresets','sites','pathRules',...(b.formatVersion===2||b.formatVersion===3?['activationMode']:[]),...(b.formatVersion===3?['tuning']:[])]);
+ if(new TextEncoder().encode(JSON.stringify(b)).length>1048576||b.format!=='dark-settings'||![1,2,3].includes(Number(b.formatVersion))||typeof b.formatVersion!=='number'||!Array.isArray(b.sites)||b.sites.length>1000||!Array.isArray(b.pathRules)||b.pathRules.length>1000)throw Error('지원하지 않거나 너무 큰 백업');
+ if(b.formatVersion===3&&b.tuning==null)throw Error('화면 조절 값 누락');
+ if(b.formatVersion!==1&&!['always','system'].includes(String(b.activationMode)))throw Error('활성 조건 누락');
+ const list=presets(b.customPresets),result:Data={schemaVersion:4,activationMode:b.formatVersion===1?'always':activationMode(b.activationMode),tuning:tuning(b.tuning),defaultProfile:selection(b.defaultProfile,false),customPresets:list},seen=new Set<string>();
  const check=(s:Selection)=>{if(s.kind==='preset'&&!list.some(p=>p.id===s.id))throw Error('프리셋 참조가 없습니다.');return s;};check(result.defaultProfile as Selection);
  for(const rawSite of b.sites){const s=object(rawSite);fields(s,['host','mode','selection']);const h=host(s.host);if(seen.has(h)||!['auto','preserve','force'].includes(String(s.mode)))throw Error('중복 사이트 또는 잘못된 모드');seen.add(h);result['siteMode:'+h]=s.mode;result['siteProfile:'+h]=check(selection(s.selection));}
  for(const rawRule of b.pathRules){const r=rule(rawRule),key='pathRules:'+new URL(r.origin).hostname;check(r.selection);const a=(result[key]??[]) as Rule[];a.push(r);result[key]=rules(a);}

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "minimum_chrome_version": "120",
   "name": "Dark — Native Theme Aware",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "밝은 페이지는 다크 모드로, 이미 어두운 페이지는 원본 그대로.",
   "permissions": [
     "storage",
@@ -15,6 +15,15 @@
   ],
   "background": {
     "service_worker": "background.js"
+  },
+  "commands": {
+    "toggle-original": {
+      "suggested_key": {"default": "Alt+Shift+D"},
+      "description": "현재 문서의 원본 보기 전환"
+    },
+    "toggle-pause": {
+      "description": "전체 사용 중지·재개"
+    }
   },
   "action": {
     "default_popup": "popup.html",

@@ -26,9 +26,11 @@ type Style=Pick<CSSStyleDeclaration,'filter'|'mixBlendMode'|'opacity'|'backgroun
 function styleOf(element:Element,styles:WeakMap<Element,Style>){
  let cached=styles.get(element);if(!cached){const s=getComputedStyle(element);cached={filter:s.filter,mixBlendMode:s.mixBlendMode,opacity:s.opacity,backgroundColor:s.backgroundColor,backgroundImage:s.backgroundImage,color:s.color};styles.set(element,cached);surfaces.add(element);}return cached;
 }
+// Real sites such as GitHub nest visible content more than 12 levels below the painted ancestor.
+const ANCESTOR_LIMIT=64;
 function background(element:Element,styles:WeakMap<Element,Style>,canvas:()=>number[]|null):number[]|null {
  let remaining=1, rgb=[0,0,0], current:Element|null=element;
- for(let depth=0;current && depth<12;depth++,current=current.parentElement) {
+ for(let depth=0;current && depth<ANCESTOR_LIMIT;depth++,current=current.parentElement) {
   const css=styleOf(current,styles);
   if(css.filter!=='none'||css.mixBlendMode!=='normal'||Number(css.opacity)<1) return null;
   let color=rgba(css.backgroundColor);

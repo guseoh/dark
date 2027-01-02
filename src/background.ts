@@ -1,21 +1,25 @@
 import './resources';
 import {mode,profile,siteModes} from './policy';
 import {settingKey,profileKey,lightHintKey,LIGHT_HINT,PAUSED_HINT} from './settings';
-import {presentation,type Snapshot} from './presentation';
-import {host,selection,presets,rule,rules,ruleKey,settingsSnapshot,settingsRevision,exportBackup,importBackup,replacement,mergeSettings,activationMode,type Data,type Selection} from './preferences';
+import {presentation,type Snapshot,type FrameState} from './presentation';
+import {host,selection,presets,rule,rules,ruleKey,settingsSnapshot,settingsRevision,exportBackup,importBackup,replacement,mergeSettings,activationMode,tuning,defaultTuning,type Data,type Selection} from './preferences';
 declare const __BUILD_REVISION__:string;
 let registration=Promise.resolve(),writes=Promise.resolve();
 function serial<T>(task:()=>Promise<T>):Promise<T>{const result=writes.catch(()=>{}).then(task);writes=result.then(()=>{},()=>{});return result;}
+// Frames get a small script of their own. See frame.ts.
+const SCRIPTS=[{id:'dark-sites',js:['content.js'],runAt:'document_start' as const,allFrames:false},{id:'dark-frames',js:['frame.js'],runAt:'document_idle' as const,allFrames:true}];
 async function sync(){
  const {origins=[]}=await chrome.permissions.getAll();
  const matches=origins.filter(origin=>/^https?:\/\//.test(origin)).sort();
- const current=(await chrome.scripting.getRegisteredContentScripts()).find(script=>script.id==='dark-sites');
- const runAt='document_start' as const;
- if(JSON.stringify(current?.matches?.slice().sort()??[])===JSON.stringify(matches)&&(!current||current.runAt===runAt))return;
- if(!matches.length){if(current)await chrome.scripting.unregisterContentScripts({ids:['dark-sites']});return;}
- const script={id:'dark-sites',matches,js:['content.js'],runAt,allFrames:false,persistAcrossSessions:true};
- if(current)await chrome.scripting.updateContentScripts([script]);else await chrome.scripting.registerContentScripts([script]);
+ const registered=await chrome.scripting.getRegisteredContentScripts();
+ if(!matches.length){if(registered.length)await chrome.scripting.unregisterContentScripts({ids:registered.map(script=>script.id)});return;}
+ for(const wanted of SCRIPTS){
+  const current=registered.find(script=>script.id===wanted.id),script={...wanted,matches,persistAcrossSessions:true};
+  if(!current)await chrome.scripting.registerContentScripts([script]);
+  else if(JSON.stringify(current.matches?.slice().sort())!==JSON.stringify(matches)||current.runAt!==wanted.runAt)await chrome.scripting.updateContentScripts([script]);
+ }
 }
+function frameState(s:Snapshot):FrameState{return {active:s.state==='APPLIED',checking:s.state==='CHECKING',mode:s.mode,brightness:s.brightness??90,tuning:s.tuning??defaultTuning};}
 async function syncPausedHint(){if(await paused())await chrome.storage.local.set({[PAUSED_HINT]:true});else await chrome.storage.local.remove(PAUSED_HINT);}
 async function forgetRevokedHints(){
  const keys=Object.keys(await chrome.storage.local.get(null)).filter(key=>key.startsWith(LIGHT_HINT)),revoked:string[]=[];
@@ -33,37 +37,48 @@ async function broadcast(type:string){
 async function paused(){return (await chrome.storage.session.get('paused')).paused===true;}
 const icons=new Map<number,string[]>(),iconWrites=new Map<number,Promise<unknown>>();
 chrome.tabs.onRemoved.addListener(id=>{icons.delete(id);iconWrites.delete(id);void chrome.storage.session.remove('temporary:'+id);});
-async function icon(tabId:number,s:Pick<Snapshot,'state'|'reason'|'reasonCode'>,warning=false){
+async function icon(tabId:number,s:Pick<Snapshot,'state'|'reason'|'reasonCode'>,warning=false,navigated=false){
  const view=presentation(s);
  const next=[view.face,'Dark · '+view.title,warning?'!':view.badge,'#356dcc'];
  const work=(iconWrites.get(tabId)??Promise.resolve()).catch(()=>{}).then(async()=>{
-  const old=icons.get(tabId)??[],calls=[()=>chrome.action.setIcon({tabId,path:{16:'icons/face-'+view.face+'-16.png',24:'icons/face-'+view.face+'-24.png',32:'icons/face-'+view.face+'-32.png'}}),()=>chrome.action.setTitle({tabId,title:next[1]}),()=>chrome.action.setBadgeText({tabId,text:next[2]}),()=>chrome.action.setBadgeBackgroundColor({tabId,color:next[3]})];
+  // Chrome clears a tab's own icon when it navigates, so the last written value no longer counts.
+  const old=navigated?[]:icons.get(tabId)??[],calls=[()=>chrome.action.setIcon({tabId,path:{16:'icons/face-'+view.face+'-16.png',24:'icons/face-'+view.face+'-24.png',32:'icons/face-'+view.face+'-32.png'}}),()=>chrome.action.setTitle({tabId,title:next[1]}),()=>chrome.action.setBadgeText({tabId,text:next[2]}),()=>chrome.action.setBadgeBackgroundColor({tabId,color:next[3]})];
   const results=await Promise.allSettled(calls.map((call,i)=>old[i]===next[i]?Promise.resolve():call()));
   if(results.every(r=>r.status==='fulfilled'))icons.set(tabId,next);
  });iconWrites.set(tabId,work);await work;if(iconWrites.get(tabId)===work)iconWrites.delete(tabId);
 }
-async function refreshIcon(tabId:number){
- try{const s=await chrome.tabs.sendMessage(tabId,{type:'dark:status'}) as Snapshot;await icon(tabId,s,!!s.warning);}
+async function refreshIcon(tabId:number,navigated=false){
+ try{const s=await chrome.tabs.sendMessage(tabId,{type:'dark:status'}) as Snapshot;await icon(tabId,s,!!s.warning,navigated);}
  catch{
-  const tab=await chrome.tabs.get(tabId);let state='PERMISSION_REQUIRED';
+  const tab=await chrome.tabs.get(tabId);let state=tab.url?'PERMISSION_REQUIRED':'INACTIVE';
   if(tab.url&&!/^https?:/.test(tab.url))state='UNSUPPORTED';
   else if(tab.url&&await chrome.permissions.contains({origins:[new URL(tab.url).origin+'/*']}))state='DISCONNECTED';
-  await icon(tabId,{state,reason:'',reasonCode:'CONNECTION_LOST'});
+  await icon(tabId,{state,reason:'',reasonCode:'CONNECTION_LOST'},false,navigated);
  }
 }
 for(const event of [chrome.runtime.onInstalled,chrome.runtime.onStartup])event.addListener(()=>{void syncPausedHint().catch(console.error);void reconcile().catch(console.error);});
 chrome.permissions.onAdded.addListener(()=>{void reconcile().then(async()=>{const tabs=await chrome.tabs.query({});await Promise.allSettled(tabs.filter(t=>t.id!==undefined&&t.url?.startsWith('http')).map(t=>activateTab(t.id!)));}).catch(console.error);});
 chrome.permissions.onRemoved.addListener(()=>{void forgetRevokedHints().catch(console.error);void reconcile().catch(console.error);void broadcast('dark:permission-check').catch(console.error);void chrome.tabs.query({}).then(tabs=>Promise.allSettled(tabs.filter(t=>t.id!==undefined).map(t=>refreshIcon(t.id!))));});
 chrome.tabs.onActivated.addListener(info=>{void refreshIcon(info.tabId).catch(()=>{});});
-chrome.tabs.onUpdated.addListener((tabId,change)=>{
- if(change.status==='loading')void icon(tabId,{state:'CHECKING',reason:'',reasonCode:'CHECKING'});
+chrome.tabs.onUpdated.addListener((tabId,change,tab)=>{
+ if(change.status==='loading')void icon(tabId,{state:tab.url?'CHECKING':'INACTIVE',reason:'',reasonCode:'CHECKING'},false,true);
  if(change.url)void chrome.tabs.sendMessage(tabId,{type:'dark:navigate'}).catch(()=>{});
- if(change.status==='complete')void refreshIcon(tabId).catch(()=>{});
+ if(change.status==='complete')void refreshIcon(tabId,true).catch(()=>{});
 });
 function extensionOnly(sender:chrome.runtime.MessageSender){if(!sender.url?.startsWith(chrome.runtime.getURL('')))throw Error('설정은 확장 화면에서만 변경할 수 있습니다.');}
 async function data(){const d=await chrome.storage.local.get(null);if(typeof d.schemaVersion==='number'&&d.schemaVersion>4)throw Error('지원하지 않는 설정 버전');return d;}
 function referenced(s:Selection,d:Data){if(s.kind==='preset'&&!presets(d.customPresets).some(p=>p.id===s.id))throw Error('프리셋이 존재하지 않습니다.');return s;}
-async function status(tabId:number){return await chrome.tabs.sendMessage(tabId,{type:'dark:status'}) as Snapshot;}
+async function status(tabId:number){return await chrome.tabs.sendMessage(tabId,{type:'dark:status'},{frameId:0}) as Snapshot;}
+async function setTemporary(tabId:number,s:Snapshot,enabled:boolean){await chrome.storage.session.set({['temporary:'+tabId]:enabled?s.documentToken:null});await chrome.tabs.sendMessage(tabId,{type:'dark:temporary-changed'},{frameId:0});}
+async function setPaused(value:boolean){await chrome.storage.session.set({paused:value});await syncPausedHint();await broadcast('dark:session');}
+// Shortcuts never change a stored site setting.
+chrome.commands.onCommand.addListener((command,tab)=>{void(async()=>{
+ if(command==='toggle-pause')await serial(async()=>setPaused(!await paused()));
+ if(command==='toggle-original'){
+  const id=tab?.id??(await chrome.tabs.query({active:true,lastFocusedWindow:true}))[0]?.id;if(id===undefined)return;
+  const s=await status(id);await setTemporary(id,s,!s.temporary);
+ }
+})().catch(()=>{/* The page has no access or no content script. */});});
 async function validateTarget(target:{tabId:number;documentToken:string;locationKey:string;buildRevision:string}){
  if(!Number.isInteger(target.tabId)||typeof target.documentToken!=='string')throw Error('잘못된 문서 대상');
  const s=await status(target.tabId);
@@ -79,6 +94,7 @@ async function activateTab(tabId:number){
  let existing:Snapshot|undefined;try{existing=await status(tabId);}catch{/* First injection. */}
  if(existing?.version&&(existing.version!==chrome.runtime.getManifest().version||existing.buildRevision!==__BUILD_REVISION__))throw Error('입력을 보존한 뒤 페이지를 직접 새로고침하세요.');
  await reconcile();await chrome.scripting.executeScript({target:{tabId},files:['content.js']});
+ await chrome.scripting.executeScript({target:{tabId,allFrames:true},files:['frame.js']}).catch(()=>{});
  await chrome.tabs.sendMessage(tabId,{type:'dark:resume'});return {ok:true};
 }
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
@@ -90,8 +106,17 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
    return {allowed:['http:','https:'].includes(url.protocol)&&await chrome.permissions.contains({origins:[url.origin+'/*']}),paused:await paused(),temporary:stored===message.documentToken};
   }
   if(message.type==='dark:published'){
-   if(sender.tab?.id!==undefined&&sender.frameId===0)await icon(sender.tab.id,message.snapshot,!!message.snapshot.warning);
+   if(sender.tab?.id!==undefined&&sender.frameId===0){
+    void chrome.tabs.sendMessage(sender.tab.id,{type:'dark:frame-state',state:frameState(message.snapshot)}).catch(()=>{});
+    await icon(sender.tab.id,message.snapshot,!!message.snapshot.warning);
+   }
    return {ok:true};
+  }
+  if(message.type==='dark:frame'||message.type==='dark:frame-engine'){
+   if(sender.tab?.id===undefined||!sender.frameId||!sender.documentId||!sender.url)throw Error('잘못된 프레임');
+   if(!await chrome.permissions.contains({origins:[new URL(sender.url).origin+'/*']}))throw Error('사이트 권한이 필요합니다.');
+   if(message.type==='dark:frame')return frameState(await status(sender.tab.id));
+   await chrome.scripting.executeScript({target:{tabId:sender.tab.id,documentIds:[sender.documentId]},files:['frame-engine.js']});return {ok:true};
   }
   extensionOnly(sender);
   if(message.target)await validateTarget(message.target);
@@ -114,11 +139,12 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
    return chrome.tabs.sendMessage(message.target.tabId,{type:'dark:'+message.command,documentToken:message.target.documentToken});
   }
   if(message.type==='dark:activation')return serial(async()=>{await data();if(!['always','system'].includes(message.activationMode))throw Error('잘못된 활성 조건');await chrome.storage.local.set({schemaVersion:4,activationMode:activationMode(message.activationMode)});return {ok:true};});
+  if(message.type==='dark:tuning')return serial(async()=>{await data();await chrome.storage.local.set({schemaVersion:4,tuning:tuning(message.tuning)});return {ok:true};});
   if(message.type==='dark:preferences')return {data:settingsSnapshot(await data())};
   if(message.type==='dark:temporary'){
    const tab=await chrome.tabs.get(message.tabId),s=await chrome.tabs.sendMessage(tab.id!,{type:'dark:status'}) as Snapshot;
    if(message.documentToken!==s.documentToken||typeof message.enabled!=='boolean')throw Error('문서가 변경되었습니다.');
-   await chrome.storage.session.set({['temporary:'+tab.id]:message.enabled?s.documentToken:null});await chrome.tabs.sendMessage(tab.id!,{type:'dark:temporary-changed'});return {ok:true};
+   await setTemporary(tab.id!,s,message.enabled);return {ok:true};
   }
   if(message.type==='dark:rule-save'||message.type==='dark:rule-remove')return serial(async()=>{
    const r=rule(message.rule),h=new URL(r.origin).hostname,d=await data(),key='pathRules:'+h;
@@ -158,7 +184,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(message.type==='dark:runtime')return {paused:await paused()};
   if(message.type==='dark:pause'){
    if(typeof message.paused!=='boolean')throw Error('잘못된 일시 중지 값');
-   return serial(async()=>{await chrome.storage.session.set({paused:message.paused});await syncPausedHint();await broadcast('dark:session');return {ok:true,paused:message.paused};});
+   return serial(async()=>{await setPaused(message.paused);return {ok:true,paused:message.paused};});
   }
   if(message.type==='dark:save'||message.type==='dark:reset'){
    const keyHost=host(message.host);
